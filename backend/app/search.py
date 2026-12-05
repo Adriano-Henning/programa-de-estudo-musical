@@ -9,7 +9,7 @@ import httpx
 
 from . import db
 
-UA = "AITabStudio/0.1 (local desktop app)"
+UA = "ProgramaDeEstudoMusical/0.1 (local desktop app)"
 _last_call = 0.0
 
 
@@ -82,5 +82,5 @@ def search(title: str, artist: str = "") -> dict:
         "local": local,
         "errors": errors,
         "notice": "Links externos levam à busca de cada site. O conteúdo não foi verificado pelo "
-                  "AI Tab Studio; tabs enviadas pela comunidade podem conter erros. Respeite os termos de uso de cada fonte.",
+                  "Programa de Estudo Musical; tabs enviadas pela comunidade podem conter erros. Respeite os termos de uso de cada fonte.",
     }

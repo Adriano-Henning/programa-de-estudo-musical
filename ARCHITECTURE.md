@@ -1,4 +1,4 @@
-# AI Tab Studio — Arquitetura
+# Programa de Estudo Musical — Arquitetura
 
 ## Visão geral
 

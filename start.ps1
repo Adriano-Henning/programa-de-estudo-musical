@@ -1,4 +1,4 @@
-# AI Tab Studio: installs what is missing, builds the UI and starts the app at http://localhost:8000
+# Programa de Estudo Musical: installs what is missing, builds the UI and starts the app at http://localhost:8000
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 # The venv lives in a short path: PyTorch has file paths longer than Windows' 260-char limit.
@@ -21,7 +21,7 @@ if (-not (Test-Path $dist) -or $args -contains '--rebuild') {
     Pop-Location
 }
 
-Write-Host 'AI Tab Studio em http://localhost:8000'
+Write-Host 'Programa de Estudo Musical em http://localhost:8000'
 Start-Process 'http://localhost:8000'
 Push-Location (Join-Path $root 'backend')
 & $py -m uvicorn app.main:app --port 8000
