@@ -1,4 +1,4 @@
-# AI Tab Studio
+# Programa de Estudo Musical
 
 Plataforma para criar, analisar, editar e tocar tablaturas de guitarra, violão e baixo com IA.
 Arquitetura e decisões técnicas: [ARCHITECTURE.md](ARCHITECTURE.md).

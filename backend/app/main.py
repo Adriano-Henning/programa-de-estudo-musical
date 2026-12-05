@@ -1,4 +1,4 @@
-"""API REST do AI Tab Studio."""
+"""API REST do Programa de Estudo Musical."""
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,7 +15,7 @@ from .audio.loader import SUPPORTED
 from .config import FILES_DIR, api_key, credentials, load_settings, save_settings
 from .music import tabgen, theory, transform
 
-app = FastAPI(title="AI Tab Studio")
+app = FastAPI(title="Programa de Estudo Musical")
 db.init()
 
 LABELS = {"guitar": "Guitarra", "acoustic": "Violão", "bass": "Baixo"}

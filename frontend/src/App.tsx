@@ -62,7 +62,7 @@ export default function App() {
       <aside className="side">
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1f2227" /><g stroke="#3a3f47" strokeWidth="1.4"><path d="M6 9h20M6 13.5h20M6 18h20M6 22.5h20" /></g><circle cx="12" cy="13.5" r="3.2" fill="#f0a646" /><circle cx="20" cy="18" r="3.2" fill="#f0a646" /></svg>
-          <div>AI Tab Studio<small>tablaturas com IA</small></div>
+          <div>Programa de Estudo Musical<small>tablaturas com IA</small></div>
         </div>
         <nav className="nav">
           <button className={is('home') ? 'on' : ''} onClick={() => nav({ view: 'home' })}><LayoutDashboard size={16} /><span>Início</span></button>
