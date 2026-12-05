@@ -1,0 +1,15 @@
+# Dados locais: banco, áudios enviados, faixas separadas e settings.json (contém chaves de API)
+backend/data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
