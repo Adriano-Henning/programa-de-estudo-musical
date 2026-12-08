@@ -35,6 +35,7 @@ ou Vercel AI Gateway (ou `AI_GATEWAY_API_KEY`; o app usa a API compatível com A
 | Notas → tablatura (cordas/casas, técnicas) | `backend/app/music/tabgen.py`, `fretting.py` |
 | Transpor, afinação, capo, simplificar, baixo, acordes | `backend/app/music/transform.py` |
 | Chat que edita a tab | `backend/app/ai/chat.py` (Claude + ferramentas) |
+| Importar do YouTube (link, metadados, vídeo para comparação) | `backend/app/youtube.py` (oEmbed oficial + MusicBrainz), `frontend/src/views/YouTubeImport.tsx` |
 | Busca de tabs existentes | `backend/app/search.py` (MusicBrainz + links às fontes, sem scraping) |
 | Editor e visualizador | `frontend/src/studio/TabView.tsx`, `views/Studio.tsx` |
 | Reprodução sincronizada, velocidade, loop, metrônomo | `frontend/src/audio/player.ts` (SoundFont via SpessaSynth; `synth.ts` de reserva) |
@@ -49,6 +50,16 @@ Clique numa corda para posicionar o cursor. `0–9` casa (dois dígitos seguidos
 `L` let ring, `A` acento, `G` ghost note, `Ctrl+Z` desfazer, `Espaço` tocar/pausar, `[` `]` compasso anterior/próximo.
 `Shift`+clique no número de um compasso define o loop.
 
+## Importar do YouTube
+
+Cole o link do vídeo em **Importar do YouTube**: o app valida o link, lê título, canal e miniatura pela API
+oEmbed oficial do YouTube e confirma a música no MusicBrainz (que também dá a duração típica da gravação).
+O áudio **não** é baixado do YouTube, porque os termos do serviço só permitem tocar o conteúdo no próprio
+player. Envie um arquivo da música que você tenha direito de usar; o vídeo fica vinculado ao projeto e pode
+ser assistido incorporado no estúdio para comparação. Depois disso o fluxo é o mesmo do upload: análise,
+separação (opcional), transcrição, tab no editor e chat com o contexto da importação.
+
 ## Teste rápido
 
 `backend/tests/make_test_audio.py saida.wav` gera uma música sintética (Am–F–C–G, 110 BPM) para testar o fluxo.
+`python -m tests.test_youtube` (a partir de `backend/`) testa a validação de links do YouTube.

@@ -4,6 +4,7 @@ import type { Nav } from '../App'
 import { getPlayer } from '../audio/player'
 import { SOUNDS, soundFor } from '../audio/sounds'
 import { api } from '../lib/api'
+import { transcribeToTab } from '../lib/transcribeFlow'
 import { cloneTab, fmtTime, INSTRUMENT_LABEL, locate, midiName, noteMidi, ticksPerMeasure, timeAt, totalDuration } from '../lib/tab'
 import type { ChatAction, Fx, Project, Tab, TabData } from '../lib/types'
 import ChatPanel from '../studio/ChatPanel'
@@ -266,21 +267,17 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
 
   // ---------- ações ----------
   // Transcreve no navegador (Basic Pitch) e cria a tab no servidor.
-  const runTranscription = useCallback(async (o: TranscribeOpts & { start?: number | null; end?: number | null }) => {
+  const runTranscription = useCallback(async (o: TranscribeOpts & { start?: number | null; end?: number | null; sound?: string | null }) => {
     if (!project || transcribing) return
     await flush()
     setTranscribing({ p: 0, msg: 'Preparando' })
     try {
-      const { transcribe } = await import('../audio/transcribe')  // carrega o TensorFlow.js só quando necessário
-      const notes = await transcribe(api.audioUrl(project.id, o.source), o.instrument, (p, msg) => setTranscribing({ p, msg }))
-      setTranscribing({ p: 0.98, msg: `Gerando tablatura de ${notes.length} notas` })
       let start = o.start ?? null, end = o.end ?? null
       if (o.onlyLoop && loop && data) { start = timeAt(data, loop[0], 0); end = timeAt(data, loop[1], ticksPerMeasure(data)) }
-      const t = await api.tabFromNotes(project.id, {
-        notes: notes.map(n => ({ ...n, start: +n.start.toFixed(4), dur: +n.dur.toFixed(4), amp: +n.amp.toFixed(3) })),
-        instrument: o.instrument, mode: o.mode, source: o.source, start, end,
+      const { tab: t } = await transcribeToTab(project.id, {
+        source: o.source, instrument: o.instrument, mode: o.mode, start, end, sound: o.sound,
         tuning: o.tuning === 'auto' ? null : o.tuning,
-      })
+      }, (p, msg) => setTranscribing({ p, msg }))
       await loadProject(); onChange()
       await openTab(t.id)
       setNotice({ text: `Tablatura criada: ${t.name}` })
@@ -312,7 +309,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     let reload = false
     for (const a of actions) {
       if (a.type === 'tab_updated' || a.type === 'open_tab') reload = true
-      if (a.type === 'transcribe') void runTranscription({ source: a.source ?? 'mix', instrument: a.instrument ?? 'guitar', mode: a.mode ?? 'auto', tuning: a.tuning_preset ?? 'auto', onlyLoop: false, start: a.start, end: a.end })
+      if (a.type === 'transcribe') void runTranscription({ source: a.source ?? 'mix', instrument: a.instrument ?? 'guitar', mode: a.mode ?? 'auto', tuning: a.tuning_preset ?? 'auto', onlyLoop: false, start: a.start, end: a.end, sound: a.sound })
       if (a.type === 'separate') { if (a.error) setNotice({ text: a.error }); else void loadProject() }
       if (a.type === 'search_results' && a.query) setNotice({ text: 'A IA buscou tablaturas existentes.', action: { label: 'Ver resultados', run: () => nav({ view: 'search', title: a.query!.title, artist: a.query!.artist }) } })
     }
@@ -397,7 +394,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
 
       <div className={`studio-body ${chatOpen ? '' : 'no-chat'}`}>
         <SidePanel project={project} tab={tab && data ? { ...tab, data } : tab} tunings={tunings} jobs={project.jobs} transcribing={transcribing} hasLoop={!!loop}
-          onAnalyze={async () => { await api.analyze(project.id); loadProject() }} onSeparate={separate} onTranscribe={runTranscription}
+          time={time} onAnalyze={async () => { await api.analyze(project.id); loadProject() }} onSeparate={separate} onTranscribe={runTranscription}
           onOpenTab={id => { void flush().then(() => openTab(id)) }}
           onDeleteTab={async id => { await api.deleteTab(id); const p = await loadProject(); onChange(); if (id === tab?.id) openTab(p?.tabs[0]?.id ?? null) }}
           onTool={tool} chords={chords} />

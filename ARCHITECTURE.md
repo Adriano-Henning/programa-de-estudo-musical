@@ -44,6 +44,16 @@
    programação dinâmica (minimiza abertura de mão e deslocamento) e marca técnicas
    (bend, vibrato, hammer-on, pull-off, slide) a partir das curvas de pitch.
 
+### Importação do YouTube
+
+`youtube.py` extrai o id do vídeo de qualquer formato de link, consulta o oEmbed oficial (título, canal,
+miniatura; 404 = indisponível, 401/403 = restrito) e identifica a música no MusicBrainz. O projeto guarda
+esses dados em `projects.source` (JSON com link, canal e configurações usadas). O áudio vem de um arquivo
+enviado pelo usuário: não há download do YouTube. A tela `YouTubeImport.tsx` encadeia upload (progresso
+real dos bytes), análise, separação e transcrição usando os mesmos jobs e o mesmo `transcribeToTab`
+(`lib/transcribeFlow.ts`) do estúdio, mostrando o progresso real de cada etapa. Se a separação não
+encontra o instrumento com confiança, a tab é gerada do mix completo e o usuário é avisado.
+
 ## Formato da tablatura (JSON)
 
 ```jsonc
@@ -85,3 +95,5 @@
   Drop D são inferidas, não garantidas.
 * Detecção de compasso assume 4/4 (o usuário pode ajustar).
 * Separação com Demucs em CPU leva alguns minutos por música.
+* Importação do YouTube não obtém o áudio do vídeo (não há meio autorizado); o usuário envia o arquivo.
+  Guitarra limpa, distorcida ou elétrica muda o timbre de reprodução, não o algoritmo de transcrição.

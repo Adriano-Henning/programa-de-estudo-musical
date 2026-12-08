@@ -22,17 +22,19 @@ def _musicbrainz(title: str, artist: str) -> list[dict]:
         time.sleep(wait)
     _last_call = time.time()
     for attempt in range(3):  # 503 = limite de requisições; tenta de novo com espera
-        r = httpx.get("https://musicbrainz.org/ws/2/recording", params={"query": q, "fmt": "json", "limit": 12},
+        r = httpx.get("https://musicbrainz.org/ws/2/recording", params={"query": q, "fmt": "json", "limit": 25},
                       headers={"User-Agent": UA}, timeout=15)
         if r.status_code != 503:
             break
         time.sleep(1.5 * (attempt + 1))
     _last_call = time.time()
     r.raise_for_status()
-    seen, out = set(), []
+    seen, out, lengths = set(), [], {}
     for rec in r.json().get("recordings", []):
         a = " & ".join(c.get("name", "") for c in rec.get("artist-credit", []) if isinstance(c, dict))
         key = (rec.get("title", "").lower(), a.lower())
+        if rec.get("length"):  # todas as gravações com o mesmo nome entram na duração típica
+            lengths.setdefault(key, []).append(rec["length"] / 1000)
         if key in seen:
             continue
         seen.add(key)
@@ -43,6 +45,9 @@ def _musicbrainz(title: str, artist: str) -> list[dict]:
             "score": rec.get("score"), "mbid": rec.get("id"),
             "musicbrainz_url": f"https://musicbrainz.org/recording/{rec.get('id')}",
         })
+    for o in out:  # mediana: edições, remixes e trechos não distorcem a duração típica
+        ls = sorted(lengths.get(((o["title"] or "").lower(), o["artist"].lower()), []))
+        o["typical_length_s"] = round(ls[len(ls) // 2]) if ls else None
     return out[:8]
 
 

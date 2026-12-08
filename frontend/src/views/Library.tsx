@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, Star, Trash2 } from 'lucide-react'
+import { Download, MonitorPlay, Star, Trash2 } from 'lucide-react'
 import type { Nav } from '../App'
 import { downloadMidi } from '../audio/midiFile'
 import { api } from '../lib/api'
@@ -56,6 +56,7 @@ export default function Library({ nav }: { nav: Nav }) {
                 <button className="btn ghost icon sm" title="Favorito" onClick={async e => { e.stopPropagation(); await api.patchProject(p.id, { favorite: !p.favorite }); load() }}>
                   <Star size={14} fill={p.favorite ? 'var(--accent)' : 'none'} color={p.favorite ? 'var(--accent)' : 'currentColor'} /></button>
                 <div className="grow"><div className="t">{p.name}</div><div className="meta">{p.artist || '—'} · {p.tabs.length} tab(s) · {fmtDate(p.updated)}</div></div>
+                {p.source?.type === 'youtube' && <a className="tag" href={p.source.url} target="_blank" rel="noreferrer" title="Vídeo original no YouTube" onClick={e => e.stopPropagation()}><MonitorPlay size={11} />&nbsp;YouTube</a>}
                 <select className="input" style={{ height: 26, width: 130 }} value={p.folder_id ?? ''} onClick={e => e.stopPropagation()}
                   onChange={async e => { await api.patchProject(p.id, { folder_id: e.target.value || null }); load() }}>
                   <option value="">Sem pasta</option>{folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -77,6 +78,7 @@ export default function Library({ nav }: { nav: Nav }) {
                 <button className="btn ghost icon sm" title="Favorito" onClick={async e => { e.stopPropagation(); await api.patchTab(t.id, { favorite: !t.favorite }); load() }}>
                   <Star size={14} fill={t.favorite ? 'var(--accent)' : 'none'} color={t.favorite ? 'var(--accent)' : 'currentColor'} /></button>
                 <div className="grow"><div className="t">{t.name}</div><div className="meta">{t.project ?? 'sem projeto'} · {fmtDate(t.updated)}</div></div>
+                {t.source?.type === 'youtube' && <MonitorPlay size={13} color="var(--text-3)" aria-label="Importado do YouTube" />}
                 <span className="tag teal">{INSTRUMENT_LABEL[t.instrument]}</span>
                 <button className="btn ghost icon sm" title="Exportar MIDI" onClick={async e => { e.stopPropagation(); const full = await api.tab(t.id); downloadMidi(full.data, full.name) }}><Download size={14} /></button>
                 <button className="btn ghost icon sm danger" title="Excluir tab"

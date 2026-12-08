@@ -21,7 +21,8 @@ def _ffmpeg_decode(path: Path, sr: int, mono: bool) -> np.ndarray:
            "-acodec", "pcm_f32le", "-ac", str(ch), "-ar", str(sr), "-"]
     p = subprocess.run(cmd, capture_output=True)
     if p.returncode != 0 or not p.stdout:
-        raise AudioError(f"Não foi possível decodificar o arquivo: {p.stderr.decode(errors='ignore')[:300]}")
+        print("ffmpeg:", p.stderr.decode(errors="ignore")[:500])  # detalhe técnico só no log do servidor
+        raise AudioError("O arquivo não é um áudio válido ou está corrompido. Envie um MP3, WAV, FLAC, OGG ou M4A.")
     y = np.frombuffer(p.stdout, dtype=np.float32)
     return y if mono else y.reshape(-1, 2).T
 

@@ -15,7 +15,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL);
 CREATE TABLE IF NOT EXISTS projects(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, artist TEXT DEFAULT '', folder_id TEXT,
-  audio_file TEXT, audio_name TEXT, analysis TEXT, stems TEXT,
+  audio_file TEXT, audio_name TEXT, analysis TEXT, stems TEXT, source TEXT,
   favorite INTEGER DEFAULT 0, created REAL, updated REAL);
 CREATE TABLE IF NOT EXISTS tabs(
   id TEXT PRIMARY KEY, project_id TEXT, name TEXT NOT NULL, instrument TEXT,
@@ -44,6 +44,9 @@ def conn():
 def init():
     with conn() as c:
         c.executescript(SCHEMA)
+        # Migração: bancos antigos não têm a coluna source (origem do projeto, ex.: link do YouTube).
+        if "source" not in {r[1] for r in c.execute("PRAGMA table_info(projects)")}:
+            c.execute("ALTER TABLE projects ADD COLUMN source TEXT")
 
 
 def new_id() -> str:
@@ -59,7 +62,7 @@ def row(r):
     if r is None:
         return None
     d = dict(r)
-    for k in ("analysis", "stems", "data", "messages", "display"):
+    for k in ("analysis", "stems", "source", "data", "messages", "display"):
         if k in d and isinstance(d[k], str):
             d[k] = json.loads(d[k])
     for k in ("favorite",):

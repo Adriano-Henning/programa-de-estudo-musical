@@ -27,6 +27,12 @@ Regras para as ferramentas:
 - Os dados de análise (BPM, tom, acordes, afinação) vêm de processamento de sinal e podem ter erros: diga quando algo é estimativa.
 - Para "criar a tablatura" ou "transcrever", use transcribe_audio (roda o modelo no navegador do usuário).
   Para guitarra/baixo isolados, sugira separar os instrumentos antes, se ainda não foi feito.
+- Mapeie pedidos comuns: "só a guitarra" -> source='guitar' (se separado); "o solo" -> mode='melody' (use o
+  trecho do solo em start/end_seconds se souber onde está); "linha de baixo" -> instrument='bass' e source='bass'
+  se separado; "a música inteira" -> sem start/end; "os primeiros 30 segundos" -> start_seconds=0, end_seconds=30;
+  "identifique a afinação" -> get_analysis (desvio em cents) e a afinação sugerida na tab ativa.
+- Se o projeto foi importado do YouTube, o áudio analisado é o arquivo enviado pelo usuário; o vídeo é só
+  referência. Não diga que baixou ou ouviu o vídeo.
 - Ao explicar como tocar, cite compassos, cordas, casas, dedilhado sugerido e técnicas.
 - Não invente tablaturas de músicas a partir da memória; trabalhe com o áudio analisado e a tab aberta.
 - Para tabs de terceiros, use search_tabs e apresente as fontes como não verificadas."""
@@ -87,7 +93,11 @@ TOOLS = [
         "instrument": {"type": "string", "enum": ["guitar", "acoustic", "bass"]},
         "mode": {"type": "string", "enum": ["auto", "melody", "bass"], "description": "melody para solos"},
         "start_seconds": {"type": "number"}, "end_seconds": {"type": "number"},
-        "tuning_preset": {"type": "string"}}, ["source", "instrument"]),
+        "tuning_preset": {"type": "string"},
+        "sound": {"type": "string", "enum": ["clean", "jazz", "overdrive", "distortion", "steel", "nylon",
+                                             "bass-finger", "bass-pick", "bass-fretless", "bass-slap"],
+                  "description": "timbre de reprodução (ex.: distortion para guitarra distorcida)"}},
+       ["source", "instrument"]),
     _t("separate_instruments", "Inicia a separação de instrumentos (Demucs) do áudio do projeto.", {}),
     _t("search_tabs", "Identifica a música (MusicBrainz) e devolve links de busca nas fontes de tabs.",
        {"title": {"type": "string"}, "artist": {"type": "string"}}, ["title"]),
@@ -262,14 +272,15 @@ class Session:
         return json.dumps(a, ensure_ascii=False)
 
     def transcribe_audio(self, source, instrument, mode="auto", start_seconds=None, end_seconds=None,
-                         tuning_preset=None):
+                         tuning_preset=None, sound=None):
         p = self.project()
         if not p or not p.get("audio_file"):
             raise ToolError("Este projeto não tem áudio.")
         if source != "mix" and not (p.get("stems") or {}).get("stems", {}).get(source):
             raise ToolError(f"A faixa '{source}' não existe. Rode separate_instruments primeiro ou use 'mix'.")
         self.actions.append({"type": "transcribe", "source": source, "instrument": instrument, "mode": mode,
-                             "start": start_seconds, "end": end_seconds, "tuning_preset": tuning_preset})
+                             "start": start_seconds, "end": end_seconds, "tuning_preset": tuning_preset,
+                             "sound": sound})
         return ("Transcrição iniciada no navegador do usuário; a nova tab será aberta ao terminar. "
                 "Informe ao usuário que ele pode acompanhar o progresso na barra de status.")
 
@@ -297,6 +308,12 @@ def _context(sess: Session, ui: dict) -> str:
     p = sess.project()
     if p:
         parts.append(f"Projeto: {p['name']}" + (f" — {p['artist']}" if p.get("artist") else ""))
+        src = p.get("source") or {}
+        if src.get("type") == "youtube":
+            parts.append(f"Importado do YouTube: '{src.get('video_title', '')}' (canal {src.get('channel', '?')}) "
+                         f"{src.get('url')}. Configurações da importação: "
+                         f"{json.dumps(src.get('settings') or {}, ensure_ascii=False)}. "
+                         "O áudio analisado é o arquivo enviado pelo usuário.")
         a = p.get("analysis")
         if a:
             parts.append(f"Análise do áudio: {a['duration']:.0f}s, ~{a['bpm']} BPM, tom estimado {a['key']}, "

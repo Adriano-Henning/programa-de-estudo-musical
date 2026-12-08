@@ -1,4 +1,4 @@
-import type { Folder, Job, Project, Tab, TabData, TabRef } from './types'
+import type { Folder, Job, Project, ProjectSource, Tab, TabData, TabRef } from './types'
 
 /** Erro da API com status HTTP (0 = servidor fora do ar). */
 export class ApiError extends Error {
@@ -48,6 +48,25 @@ export const api = {
     fd.append('file', file); fd.append('name', name); fd.append('artist', artist); fd.append('folder_id', folderId)
     return req<{ project: Project; job: Job }>('POST', '/api/projects', fd)
   },
+  /** Upload com progresso real dos bytes enviados (XHR), opcionalmente vinculado a um vídeo do YouTube. */
+  uploadWithProgress: (file: File, f: { name: string; artist: string; folderId?: string; source?: Partial<ProjectSource> }, onProgress: (p: number) => void) =>
+    new Promise<{ project: Project; job: Job }>((resolve, reject) => {
+      const fd = new FormData()
+      fd.append('file', file); fd.append('name', f.name); fd.append('artist', f.artist); fd.append('folder_id', f.folderId ?? '')
+      if (f.source) fd.append('source', JSON.stringify(f.source))
+      const x = new XMLHttpRequest()
+      x.open('POST', '/api/projects')
+      x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
+      x.onload = () => {
+        let j: { detail?: unknown } = {}
+        try { j = JSON.parse(x.responseText) } catch { /* resposta não é JSON */ }
+        if (x.status >= 200 && x.status < 300) resolve(j as { project: Project; job: Job })
+        else reject(new ApiError(x.status, typeof j.detail === 'string' ? j.detail : `Erro ${x.status}`))
+      }
+      x.onerror = () => reject(new ApiError(0, 'Servidor indisponível. Verifique se o backend está rodando.'))
+      x.send(fd)
+    }),
+  youtubeInfo: (url: string) => req<YouTubeInfo>('GET', `/api/youtube/info?url=${encodeURIComponent(url)}`),
   blankProject: (b: { name: string; artist?: string; instrument: string; bpm: number; measures: number }) =>
     req<{ project: Project; tab: Tab }>('POST', '/api/projects/blank', b),
   patchProject: (id: string, b: Partial<{ name: string; artist: string; folder_id: string | null; favorite: boolean }>) =>
@@ -91,6 +110,13 @@ export interface Dashboard {
   chats: { id: string; title: string; project_id: string; project?: string; updated: number }[]
   folders: Folder[]
   counts: { projects: number; tabs: number; chats: number }
+}
+
+export interface YouTubeInfo {
+  video_id: string; url: string; video_title: string; channel: string; channel_url: string; thumbnail: string
+  title: string; artist: string; duration: number | null
+  identified: SearchResult['identified']; errors: string[]
+  audio: { available: boolean; notice: string }
 }
 
 export interface SearchResult {

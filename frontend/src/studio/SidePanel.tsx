@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, Layers, Music, RefreshCw, Trash2, Wand2 } from 'lucide-react'
+import { Download, ExternalLink, Layers, MonitorPlay, Music, RefreshCw, Trash2, Wand2 } from 'lucide-react'
 import { downloadMidi } from '../audio/midiFile'
 import { api } from '../lib/api'
 import { fmtTime, INSTRUMENT_LABEL, midiName } from '../lib/tab'
@@ -22,6 +22,7 @@ interface Props {
   onDeleteTab: (id: string) => void
   onTool: (op: string, args?: Record<string, unknown>) => void
   chords: { measure: number; beat: number; name: string }[] | null
+  time: number // posição atual do player (para abrir o vídeo no mesmo ponto)
 }
 
 /** Painel lateral: análise, separação, transcrição, ferramentas e exportação. */
@@ -31,14 +32,36 @@ export default function SidePanel(p: Props) {
   const [o, setO] = useState<TranscribeOpts>({ source: 'mix', instrument: 'guitar', mode: 'auto', tuning: 'auto', onlyLoop: false })
   const [semi, setSemi] = useState(0)
   const [capo, setCapo] = useState(0)
+  const [video, setVideo] = useState<number | null>(null) // segundo em que o vídeo incorporado começou
   // Job ativo de um tipo (análise/separação), para mostrar o progresso.
   const job = (k: string) => p.jobs.find(j => j.kind === k && (j.status === 'running' || j.status === 'queued'))
   const anJob = job('analysis'), sepJob = job('separation')
   const tuneSet = p.tunings[o.instrument === 'bass' ? 'bass' : 'guitar'] ?? {}
   const curTunings = p.tab ? p.tunings[p.tab.data.instrument === 'bass' ? 'bass' : 'guitar'] ?? {} : {}
 
+  const yt = p.project.source?.type === 'youtube' ? p.project.source : null
+
   return (
     <div className="panel">
+      {yt && <section className="panel-s">
+        <h3>Original no YouTube</h3>
+        {video !== null
+          ? <div className="yt-media"><iframe src={`https://www.youtube-nocookie.com/embed/${yt.video_id}?start=${video}&autoplay=1`} title="Vídeo original"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" /></div>
+          : <div className="yt-side">
+            <img src={yt.thumbnail} alt="" />
+            <div className="grow" style={{ minWidth: 0, fontSize: 12 }}>
+              <div className="t" title={yt.video_title}>{yt.video_title || yt.url}</div>
+              {yt.channel && <div className="muted">{yt.channel}</div>}
+            </div>
+          </div>}
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <button className="btn sm" onClick={() => setVideo(video === null ? Math.floor(p.time) : null)}><MonitorPlay size={13} />{video === null ? 'Comparar com o vídeo' : 'Fechar vídeo'}</button>
+          <a className="btn sm ghost" href={`${yt.url}&t=${Math.floor(p.time)}s`} target="_blank" rel="noreferrer"><ExternalLink size={13} />Abrir em {fmtTime(p.time)}</a>
+        </div>
+        <div className="muted" style={{ fontSize: 11.5 }}>O vídeo toca no player do YouTube; pause o player do app para comparar de ouvido.</div>
+      </section>}
+
       {p.project.audio_file && <section className="panel-s">
         <h3>Análise do áudio</h3>
         {anJob && <><div className="muted">{anJob.message}</div><div className="progress"><div style={{ width: `${anJob.progress * 100}%` }} /></div></>}

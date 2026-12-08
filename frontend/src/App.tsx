@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Library as LibIcon, LayoutDashboard, Search as SearchIcon, Settings as Cog, AudioLines } from 'lucide-react'
+import { Library as LibIcon, LayoutDashboard, Search as SearchIcon, Settings as Cog, AudioLines, MonitorPlay } from 'lucide-react'
 import { api } from './lib/api'
 import type { Project } from './lib/types'
 import Dashboard from './views/Dashboard'
@@ -7,10 +7,11 @@ import Library from './views/Library'
 import Search from './views/Search'
 import Settings from './views/Settings'
 import Studio from './views/Studio'
+import YouTubeImport from './views/YouTubeImport'
 
 /** Telas do app; a rota fica no hash da URL (#studio/projeto/tab). */
 export type Route =
-  | { view: 'home' } | { view: 'library' } | { view: 'settings' }
+  | { view: 'home' } | { view: 'library' } | { view: 'settings' } | { view: 'youtube' }
   | { view: 'search'; title?: string; artist?: string }
   | { view: 'studio'; projectId: string; tabId?: string }
 
@@ -19,7 +20,7 @@ function parseHash(): Route {
   const h = decodeURIComponent(location.hash.slice(1))
   const [view, a, b] = h.split('/')
   if (view === 'studio' && a) return { view, projectId: a, tabId: b || undefined }
-  if (view === 'library' || view === 'settings') return { view }
+  if (view === 'library' || view === 'settings' || view === 'youtube') return { view }
   if (view === 'search') return { view, title: a, artist: b }
   return { view: 'home' }
 }
@@ -66,6 +67,7 @@ export default function App() {
         </div>
         <nav className="nav">
           <button className={is('home') ? 'on' : ''} onClick={() => nav({ view: 'home' })}><LayoutDashboard size={16} /><span>Início</span></button>
+          <button className={is('youtube') ? 'on' : ''} onClick={() => nav({ view: 'youtube' })}><MonitorPlay size={16} /><span>Importar do YouTube</span></button>
           <button className={is('library') ? 'on' : ''} onClick={() => nav({ view: 'library' })}><LibIcon size={16} /><span>Biblioteca</span></button>
           <button className={is('search') ? 'on' : ''} onClick={() => nav({ view: 'search' })}><SearchIcon size={16} /><span>Buscar tablaturas</span></button>
           <button className={is('settings') ? 'on' : ''} onClick={() => nav({ view: 'settings' })}><Cog size={16} /><span>Configurações</span></button>
@@ -85,6 +87,7 @@ export default function App() {
       </aside>
       <main className="main">
         {route.view === 'home' && <Dashboard nav={nav} onChange={refresh} />}
+        {route.view === 'youtube' && <YouTubeImport nav={nav} onChange={refresh} />}
         {route.view === 'library' && <Library nav={nav} />}
         {route.view === 'search' && <Search nav={nav} initial={route} />}
         {route.view === 'settings' && <Settings onSaved={refresh} />}

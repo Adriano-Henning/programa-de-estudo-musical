@@ -21,9 +21,9 @@ export interface TabData {
   subdivision: number
   measures: Measure[]
   sound?: string   // timbre de reprodução (ver audio/sounds.ts)
-  source?: { type: string; model?: string; stem?: string; mode?: string; tuning_reason?: string; notes_detected?: number }
+  source?: { type: string; model?: string; stem?: string; mode?: string; tuning_reason?: string; notes_detected?: number; start?: number | null; end?: number | null }
 }
-export interface TabRef { id: string; name: string; instrument: Instrument; favorite: boolean; updated: number; project_id?: string; project?: string; artist?: string; folder_id?: string }
+export interface TabRef { id: string; name: string; instrument: Instrument; favorite: boolean; updated: number; project_id?: string; project?: string; artist?: string; folder_id?: string; source?: ProjectSource | null }
 export interface Tab extends TabRef { data: TabData; versions?: number }
 
 export interface Analysis {
@@ -39,16 +39,23 @@ export interface Project {
   audio_file: string | null; audio_name: string | null
   analysis: Analysis | null
   stems: { model: string; stems: Record<string, Stem> } | null
+  source?: ProjectSource | null
   favorite: boolean; created: number; updated: number
   tabs: TabRef[]; jobs: Job[]
   chats?: { id: string; title: string; updated: number }[]
+}
+/** Origem de um projeto importado do YouTube (só metadados; o áudio vem de um arquivo do usuário). */
+export interface ProjectSource {
+  type: 'youtube'; video_id: string; url: string; thumbnail: string
+  video_title?: string; channel?: string; channel_url?: string; duration?: number | null
+  settings?: Record<string, unknown>
 }
 export interface Folder { id: string; name: string; projects?: number }
 /** Ação pedida pelo assistente que o frontend executa (abrir tab, transcrever…). */
 export interface ChatAction {
   type: 'tab_updated' | 'open_tab' | 'transcribe' | 'separate' | 'search_results'
   tab_id?: string; label?: string
-  source?: string; instrument?: Instrument; mode?: string; start?: number | null; end?: number | null; tuning_preset?: string | null
+  source?: string; instrument?: Instrument; mode?: string; start?: number | null; end?: number | null; tuning_preset?: string | null; sound?: string | null
   job?: Job; error?: string; query?: { title: string; artist: string }
 }
 export interface ChatMsg { role: 'user' | 'assistant' | 'system'; text: string; tools?: { tool: string; ok: boolean; error?: string }[] }

@@ -1,4 +1,5 @@
 """API REST do Programa de Estudo Musical."""
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -8,7 +9,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db, jobs, search, services
+from . import db, jobs, search, services, youtube
 from .ai import chat as ai_chat
 from .audio import analysis, separation
 from .audio.loader import SUPPORTED
@@ -79,6 +80,19 @@ def put_settings(body: dict = Body(...)):
     return get_settings()
 
 
+@app.get("/api/youtube/info")
+def youtube_info(url: str):
+    """Valida o link e devolve título, artista, canal, miniatura e o aviso sobre o áudio."""
+    try:
+        return youtube.info(url)
+    except youtube.Unavailable as e:
+        raise HTTPException(404, str(e))
+    except youtube.Restricted as e:
+        raise HTTPException(403, str(e))
+    except ConnectionError as e:
+        raise HTTPException(502, str(e))
+
+
 @app.get("/api/tunings")
 def tunings():
     return {k: v for k, v in theory.TUNINGS.items()}
@@ -142,7 +156,13 @@ def _run_analysis(pid):
 # Upload de áudio: cria o projeto e já dispara a análise.
 @app.post("/api/projects")
 async def upload_project(file: UploadFile = File(...), name: str = Form(""), artist: str = Form(""),
-                         folder_id: str = Form("")):
+                         folder_id: str = Form(""), source: str = Form("")):
+    origin = None
+    if source:  # vínculo opcional com um vídeo do YouTube (só metadados; o áudio vem do arquivo)
+        try:
+            origin = youtube.clean_source(json.loads(source))
+        except (json.JSONDecodeError, AttributeError):
+            raise HTTPException(400, "Origem do projeto inválida.")
     ext = Path(file.filename or "").suffix.lower()
     if ext not in SUPPORTED:
         raise HTTPException(400, f"Formato não suportado ({ext or 'sem extensão'}). Use MP3, WAV, FLAC, OGG, M4A…")
@@ -165,9 +185,10 @@ async def upload_project(file: UploadFile = File(...), name: str = Form(""), art
             raise HTTPException(400, "Não foi possível decodificar o arquivo de áudio.")
         audio_file = out.name
     title = name.strip() or Path(file.filename).stem
-    db.ex("""INSERT INTO projects(id,name,artist,folder_id,audio_file,audio_name,created,updated)
-             VALUES(?,?,?,?,?,?,?,?)""",
-          (pid, title, artist.strip(), folder_id or None, audio_file, file.filename, db.now(), db.now()))
+    db.ex("""INSERT INTO projects(id,name,artist,folder_id,audio_file,audio_name,source,created,updated)
+             VALUES(?,?,?,?,?,?,?,?,?)""",
+          (pid, title, artist.strip(), folder_id or None, audio_file, file.filename,
+           db.dumps(origin) if origin else None, db.now(), db.now()))
     job = _run_analysis(pid)
     return {"project": _project_out(_project(pid)), "job": job}
 
@@ -313,7 +334,10 @@ def tab_from_notes(pid: str, body: dict = Body(...)):
                                t_start=body.get("start"), t_end=body.get("end"))
     tabgen.attach_chords(data, a.get("chords", []))
     src = body.get("source", "mix")
+    if body.get("sound"):
+        data["sound"] = str(body["sound"])  # timbre escolhido (ex.: guitarra distorcida)
     data["source"] = {"type": "transcription", "model": "Basic Pitch (Spotify)", "stem": src,
+                      "start": body.get("start"), "end": body.get("end"),
                       "mode": body.get("mode", "auto"), "tuning_reason": reason,
                       "notes_detected": len(notes)}
     name = body.get("name") or f"{p['name']} — {LABELS[inst]} ({SOURCE_LABELS.get(src, src)})"
@@ -332,7 +356,7 @@ def create_blank_tab(body: dict = Body(...)):
 @app.get("/api/tabs")
 def list_tabs(instrument: str = "", folder_id: str = "", favorite: bool = False, q: str = ""):
     sql = """SELECT t.id,t.name,t.instrument,t.favorite,t.folder_id,t.project_id,t.updated,t.created,
-             p.name AS project, p.artist FROM tabs t LEFT JOIN projects p ON p.id=t.project_id WHERE 1=1"""
+             p.name AS project, p.artist, p.source FROM tabs t LEFT JOIN projects p ON p.id=t.project_id WHERE 1=1"""
     args = []
     if instrument:
         sql += " AND t.instrument=?"

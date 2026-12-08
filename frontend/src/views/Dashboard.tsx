@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FileAudio, FolderPlus, MessageSquare, Music2, Plus, Star, Trash2 } from 'lucide-react'
+import { FileAudio, FolderPlus, MessageSquare, MonitorPlay, Music2, Plus, Star, Trash2 } from 'lucide-react'
 import type { Nav } from '../App'
 import { DropZone, NewTabDialog, UploadDialog } from '../components/Dialogs'
 import { api, type Dashboard as D } from '../lib/api'
@@ -25,6 +25,7 @@ export default function Dashboard({ nav, onChange }: { nav: Nav; onChange: () =>
     <div className="page">
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="grow"><h1>Início</h1><p className="sub">Envie uma música para analisar, transcrever e editar a tablatura com a IA.</p></div>
+        <button className="btn" onClick={() => nav({ view: 'youtube' })}><MonitorPlay size={15} />Importar do YouTube</button>
         <button className="btn" onClick={() => setBlank(true)}><Plus size={15} />Tab em branco</button>
       </div>
       {err && <div className="error" style={{ marginBottom: 16 }}>{err}</div>}
@@ -46,6 +47,7 @@ export default function Dashboard({ nav, onChange }: { nav: Nav; onChange: () =>
             {d?.projects.map(p => (
               <div key={p.id} className="li" onClick={() => nav({ view: 'studio', projectId: p.id })}>
                 <div className="grow"><div className="t">{p.name}</div><div className="meta">{p.artist || 'Artista não informado'}</div></div>
+                {p.source?.type === 'youtube' && <MonitorPlay size={14} color="var(--text-3)" aria-label="Importado do YouTube" />}
                 {p.jobs.length > 0 ? <span className="tag accent">processando</span>
                   : p.analysis ? <span className="tag">{Math.round(p.analysis.bpm)} BPM · {p.analysis.key}</span>
                     : p.audio_file ? <span className="tag">sem análise</span> : <span className="tag">manual</span>}
