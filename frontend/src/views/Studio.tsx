@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Metronome, MessageSquare, Pause, Play, Plus, Repeat, Star, Trash2, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Metronome, MessageSquare, Pause, Play, Plus, RefreshCw, Repeat, Star, Trash2, Undo2 } from 'lucide-react'
 import type { Nav } from '../App'
-import { getPlayer } from '../audio/player'
+import { getPlayer, MAX_TRACKS } from '../audio/player'
 import { SOUNDS, soundFor } from '../audio/sounds'
-import { api } from '../lib/api'
+import { api, waitJob } from '../lib/api'
 import { transcribeToTab } from '../lib/transcribeFlow'
 import { cloneTab, fmtTime, INSTRUMENT_LABEL, locate, midiName, noteMidi, ticksPerMeasure, timeAt, totalDuration } from '../lib/tab'
 import type { ChatAction, Fx, Project, Tab, TabData } from '../lib/types'
@@ -11,6 +11,17 @@ import ChatPanel from '../studio/ChatPanel'
 import SidePanel, { type TranscribeOpts } from '../studio/SidePanel'
 import TabView, { type Caret } from '../studio/TabView'
 import Timeline from '../studio/Timeline'
+import TrackList from '../studio/TrackList'
+
+/** Ordem das faixas: as do mesmo lote da faixa aberta primeiro, depois as demais, por data de criação. */
+function orderTracks(list: Tab[], currentBatch?: string): Tab[] {
+  const key = (t: Tab) => [t.data.source?.batch === currentBatch && currentBatch ? 0 : 1, t.data.source?.batch ?? t.id, t.created ?? t.updated] as const
+  return [...list].sort((a, b) => {
+    const x = key(a), y = key(b)
+    return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0) || x[2] - y[2]
+  })
+}
+const audibleKey = (pid: string) => `tracks:${pid}`
 
 // Durações em ticks (semicolcheia a semibreve) e seus símbolos.
 const DURS: [number, string][] = [[1, '𝅘𝅥𝅯'], [2, '♪'], [4, '♩'], [8, '𝅗𝅥'], [16, '𝅝']]
@@ -49,6 +60,8 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
   const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
   const [ai, setAi] = useState(false)
   const [engine, setEngine] = useState({ state: 'loading', progress: 0 })
+  const [tracks, setTracks] = useState<Tab[]>([])        // todas as tabs do projeto (faixas)
+  const [audible, setAudible] = useState<Set<string> | null>(null) // faixas que soam juntas
 
   const player = getPlayer()
   const saveTimer = useRef<number | null>(null) // salvamento automático com atraso
@@ -74,7 +87,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     loadProject().then(p => { if (p) openTab(tabId ?? p.tabs[0]?.id ?? null) })
     api.tunings().then(setTunings).catch(() => {})
     api.health().then(h => setAi(h.ai_configured)).catch(() => {})
-    return () => { player.pause(); player.setAudio(null); player.setTab(null); player.loop = null }
+    return () => { player.pause(); player.setAudio(null); player.setTab(null); player.setExtras([]); player.loop = null }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Consulta enquanto houver tarefas em segundo plano.
@@ -91,7 +104,42 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
   // ---------- ligação com o player ----------
   const hasAudio = !!project?.audio_file
   const synced = !!data?.measures[0]?.beatTimes
-  useEffect(() => { player.setTab(data) }, [data, player])
+  // Faixas: carrega todas as tabs do projeto para tocarem juntas com a que está no editor.
+  const tabIds = project?.tabs.map(t => t.id).join(',') ?? ''
+  useEffect(() => {
+    if (!tabIds) { setTracks([]); return }
+    let live = true
+    Promise.all(tabIds.split(',').map(id => api.tab(id).catch(() => null))).then(list => {
+      if (!live) return
+      const ts = list.filter((t): t is Tab => !!t)
+      const cur = ts.find(t => t.id === tab?.id)
+      setTracks(orderTracks(ts, cur?.data.source?.batch))
+      setAudible(prev => {
+        if (prev) return new Set([...prev].filter(id => ts.some(t => t.id === id)))
+        // Primeira vez: o que foi salvo para este projeto ou as faixas do mesmo lote da faixa aberta.
+        let ids: string[] = []
+        try { ids = JSON.parse(localStorage.getItem(audibleKey(projectId)) ?? '[]') } catch { /* armazenamento indisponível */ }
+        ids = ids.filter(id => ts.some(t => t.id === id))
+        if (!ids.length) ids = cur?.data.source?.batch ? ts.filter(t => t.data.source?.batch === cur.data.source?.batch).map(t => t.id) : cur ? [cur.id] : []
+        return new Set(ids.slice(0, MAX_TRACKS))
+      })
+    })
+    return () => { live = false }
+  }, [tabIds, tab?.id, projectId])
+  useEffect(() => { if (audible) localStorage.setItem(audibleKey(projectId), JSON.stringify([...audible])) }, [audible, projectId])
+
+  // A faixa do editor usa os dados em edição; as outras audíveis tocam junto.
+  const mainOn = !tab || tracks.length < 2 || !audible || audible.has(tab.id)
+  useEffect(() => { player.setTab(mainOn ? data : null) }, [data, mainOn, player])
+  useEffect(() => {
+    player.setExtras(audible ? tracks.filter(t => t.id !== tab?.id && audible.has(t.id)).map(t => t.data) : [])
+  }, [tracks, audible, tab?.id, player])
+  const toggleTrack = useCallback((id: string) => setAudible(prev => {
+    const s = new Set(prev ?? [])
+    if (s.has(id)) s.delete(id); else if (s.size < MAX_TRACKS) s.add(id)
+    return s
+  }), [])
+  const soloTrack = useCallback((id: string) => setAudible(new Set([id])), [])
   useEffect(() => {
     if (!project) return
     const stemOk = src === 'mix' || !!project.stems?.stems[src]
@@ -278,6 +326,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
         source: o.source, instrument: o.instrument, mode: o.mode, start, end, sound: o.sound,
         tuning: o.tuning === 'auto' ? null : o.tuning,
       }, (p, msg) => setTranscribing({ p, msg }))
+      setAudible(prev => { const s = new Set(prev ?? []); if (s.size < MAX_TRACKS) s.add(t.id); return s })
       await loadProject(); onChange()
       await openTab(t.id)
       setNotice({ text: `Tablatura criada: ${t.name}` })
@@ -285,6 +334,31 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
       setNotice({ text: `Falha na transcrição: ${(e as Error).message}` })
     } finally { setTranscribing(null) }
   }, [project, transcribing, flush, loop, data, loadProject, onChange, openTab])
+
+  // Transcreve de novo só os compassos do loop na faixa aberta (a versão anterior fica no Desfazer).
+  const retranscribe = useCallback(async () => {
+    if (!project || !tab || !data || !loop || transcribing) return
+    await flush()
+    const src = data.source ?? { type: 'manual' }
+    const stem = src.stem ?? 'mix'
+    const start = timeAt(data, loop[0], 0), end = timeAt(data, loop[1], ticksPerMeasure(data))
+    setTranscribing({ p: 0, msg: 'Preparando' })
+    try {
+      if (stem !== 'mix') { // garante a faixa separada nesse trecho (separa só o que faltar)
+        const j = await api.detect(project.id, { start, end, identify: false })
+        const done = await waitJob(j.id, x => setTranscribing({ p: 0, msg: `Separando o trecho: ${x.message}` }))
+        if (done.status === 'error') throw new Error(done.error ?? 'falha na separação')
+      }
+      const { tab: t } = await transcribeToTab(project.id, {
+        source: stem, instrument: data.instrument, mode: src.mode ?? 'auto', tuning: data.tuning, start, end,
+        sound: data.sound, replaceTabId: tab.id,
+      }, (p, msg) => setTranscribing({ p, msg }))
+      setTab(t); setData(t.data)
+      setNotice({ text: `Compassos ${loop[0] + 1}–${loop[1] + 1} transcritos novamente. "Desfazer" volta à versão anterior.` })
+    } catch (e) {
+      setNotice({ text: `Falha ao transcrever o trecho: ${(e as Error).message}` })
+    } finally { setTranscribing(null) }
+  }, [project, tab, data, loop, transcribing, flush])
 
   const separate = useCallback(async () => {
     if (!project) return
@@ -400,7 +474,10 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
           onTool={tool} chords={chords} />
 
         <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
-          {(hasAudio || data) && <Timeline waveform={project.analysis?.waveform ?? null} duration={duration} time={time} getTime={getTime} playing={playing} measureStarts={measureStarts} loop={loopOn ? loopSecs : null} onSeek={seek} />}
+          {(hasAudio || data) && <Timeline waveform={project.analysis?.waveform ?? null} duration={duration} time={time} getTime={getTime} playing={playing} measureStarts={measureStarts} loop={loopOn ? loopSecs : null} onSeek={seek}
+            onSelect={data ? (a, b) => { const x = locate(data, a).mi; setLoop([x, Math.max(x, locate(data, b - 0.01).mi)]); setLoopOn(true) } : undefined} />}
+          <TrackList tracks={tracks} current={tab?.id ?? null} audible={audible ?? new Set()} onToggle={toggleTrack} onSolo={soloTrack}
+            onSelect={id => { if (id !== tab?.id) void flush().then(() => openTab(id)) }} />
           <div className="tabarea" ref={sheet} tabIndex={-1} style={{ outline: 'none', flex: 1 }}>
             {data && tab ? <>
               <div className="edit-bar">
@@ -425,6 +502,9 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
                 <button className="btn sm" disabled={!caret} onClick={() => measureOp('clear')} title="Limpar compasso selecionado">Limpar</button>
                 {!synced && <button className="btn sm icon danger" disabled={!caret || data.measures.length < 2} onClick={() => measureOp('delete')} title="Excluir compasso"><Trash2 size={13} /></button>}
                 <div className="spacer" />
+                {synced && hasAudio && <button className="btn sm" onClick={() => void retranscribe()} disabled={!loop || !!transcribing}
+                  title={loop ? `Transcrever de novo os compassos ${loop[0] + 1}–${loop[1] + 1} desta faixa` : 'Selecione um trecho: arraste na linha do tempo ou Shift+clique nos números dos compassos'}>
+                  <RefreshCw size={13} />Transcrever trecho de novo</button>}
                 <button className="btn sm" onClick={() => void undo()} disabled={!pending.current && !tab.versions} title="Desfazer (Ctrl+Z)"><Undo2 size={13} />Desfazer</button>
                 <button className="btn ghost icon sm" title="Favoritar tab" onClick={async () => { const t = await api.patchTab(tab.id, { favorite: !tab.favorite }); setTab({ ...tab, favorite: t.favorite }) }}>
                   <Star size={14} fill={tab.favorite ? 'var(--accent)' : 'none'} color={tab.favorite ? 'var(--accent)' : 'currentColor'} /></button>

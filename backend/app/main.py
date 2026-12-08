@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db, jobs, search, services, youtube
 from .ai import chat as ai_chat
-from .audio import analysis, separation
+from .audio import analysis, instruments, separation
 from .audio.loader import SUPPORTED
 from .config import FILES_DIR, api_key, credentials, load_settings, save_settings
 from .music import tabgen, theory, transform
@@ -130,7 +130,7 @@ def _project_out(p, full=False):
     a = p.get("analysis")
     if a and not full:
         p["analysis"] = {k: a[k] for k in ("duration", "bpm", "key", "tuning_cents") if k in a}
-    p["tabs"] = db.q("SELECT id,name,instrument,favorite,updated FROM tabs WHERE project_id=? ORDER BY updated DESC",
+    p["tabs"] = db.q("SELECT id,name,instrument,favorite,created,updated FROM tabs WHERE project_id=? ORDER BY updated DESC",
                      (p["id"],))
     p["jobs"] = jobs.for_project(p["id"])
     return p
@@ -277,6 +277,70 @@ def start_separation(pid: str):
     return jobs.start("separation", pid, work, heavy=True)
 
 
+def _range(body: dict, duration: float) -> tuple[float | None, float | None]:
+    """Valida o trecho pedido (segundos); None = música inteira."""
+    start, end = body.get("start"), body.get("end")
+    start = float(start) if start not in (None, "") else None
+    end = float(end) if end not in (None, "") else None
+    if start is not None and start <= 0.05:
+        start = None
+    if end is not None and end >= duration - 0.05:
+        end = None
+    if start is not None and end is not None and end - start < 2:
+        raise HTTPException(400, "Selecione um trecho de pelo menos 2 segundos.")
+    if start is not None and start >= duration:
+        raise HTTPException(400, "O início do trecho está depois do fim da música.")
+    return start, end
+
+
+@app.post("/api/projects/{pid}/detect")
+def detect_instruments(pid: str, body: dict = Body(default={})):
+    """Separa (só o trecho, se houver) e identifica quais instrumentos tocam, para transcrever cada um."""
+    p = _project(pid)
+    if not p.get("audio_file"):
+        raise HTTPException(400, "Projeto sem áudio.")
+    a = p.get("analysis")
+    if not a:
+        raise HTTPException(400, "Aguarde a análise do áudio terminar.")
+    start, end = _range(body, a["duration"])
+    if any(j["kind"] in ("separation", "detection") for j in jobs.for_project(pid)):
+        raise HTTPException(409, "Já há uma separação em andamento neste projeto.")
+    use_sep = body.get("separate", True)
+    identify = body.get("identify", True)  # False: só garante a separação do trecho (retranscrição)
+    ok, _ = separation.available()
+    path = _pdir(pid) / p["audio_file"]
+
+    def work(progress):
+        stems = _project(pid).get("stems")
+        separated = False
+        if use_sep and ok:
+            if not separation.covers(stems, start, end, a["duration"]):
+                stems = separation.separate(path, _pdir(pid) / "stems",
+                                            lambda f, m: progress(0.9 * f, m), start, end, stems)
+                db.ex("UPDATE projects SET stems=?, updated=? WHERE id=?", (db.dumps(stems), db.now(), pid))
+            else:
+                progress(0.9, "Instrumentos já separados neste trecho")
+            separated = True
+        if not identify:
+            return {"parts": [], "separated": separated, "start": start, "end": end, "reason": ""}
+        progress(0.92, "Identificando instrumentos")
+        if separated:
+            parts = instruments.detect(_pdir(pid) / "stems", stems["stems"], path, start, end)
+        else:
+            parts = instruments.fallback_parts()
+        res = {"parts": parts, "separated": separated, "start": start, "end": end,
+               "reason": "" if separated else ("separação desligada" if not use_sep else "Demucs indisponível")}
+        # Guarda o resultado para o chat e o editor saberem o que foi identificado.
+        cur = _project(pid).get("stems") or {}
+        if separated:
+            cur["detection"] = res
+            db.ex("UPDATE projects SET stems=? WHERE id=?", (db.dumps(cur), pid))
+        progress(1.0, "Instrumentos identificados")
+        return res
+
+    return jobs.start("detection", pid, work, heavy=True)
+
+
 @app.post("/api/projects/{pid}/separate")
 def separate(pid: str):
     return start_separation(pid)
@@ -296,7 +360,12 @@ def _suggest_tuning(notes, instrument):
     strong = sorted(n["midi"] for n in notes if n["amp"] >= 0.4)
     if len(strong) < 10:
         return None, "notas insuficientes para inferir a afinação"
-    low = int(np.percentile(strong, 1))
+    # A nota mais grave precisa se repetir (3% das notas fortes, mínimo 3): uma ou duas notas
+    # falsas graves, comuns em guitarra distorcida, não podem baixar a afinação da tab inteira.
+    from collections import Counter
+    count = Counter(strong)
+    need = max(3, int(0.03 * len(strong)))
+    low = min((m for m, c in count.items() if c >= need), default=int(np.percentile(strong, 5)))
     T = theory.TUNINGS["bass" if instrument == "bass" else "guitar"]
     if instrument == "bass":
         table = [(28, "Standard (E A D G)"), (27, "Meio tom abaixo (Eb)"), (26, "Drop D"), (0, "5 cordas (B E A D G)")]
@@ -340,8 +409,36 @@ def tab_from_notes(pid: str, body: dict = Body(...)):
                       "start": body.get("start"), "end": body.get("end"),
                       "mode": body.get("mode", "auto"), "tuning_reason": reason,
                       "notes_detected": len(notes)}
+    for k in ("batch", "part", "kind", "confidence"):  # identificação automática da faixa
+        if body.get(k) is not None:
+            data["source"][k] = body[k]
+    if body.get("replace_tab_id"):
+        return _replace_range(body["replace_tab_id"], data, body.get("start"), body.get("end"))
     name = body.get("name") or f"{p['name']} — {LABELS[inst]} ({SOURCE_LABELS.get(src, src)})"
     return services.create_tab(pid, name, data)
+
+
+def _replace_range(tid: str, new: dict, start, end):
+    """Troca só os compassos do trecho numa tab existente pelos da nova transcrição (vira uma versão)."""
+    old = services.get_tab(tid)["data"]
+    if start is None and end is None:
+        raise HTTPException(400, "Informe o trecho a transcrever novamente.")
+    if len(old["measures"]) != len(new["measures"]) or not all(m.get("beatTimes") for m in old["measures"]):
+        raise HTTPException(400, "Essa tab não está sincronizada com o áudio; gere uma tab nova para o trecho.")
+    a, b = start or 0.0, end or float("inf")
+    data = json.loads(json.dumps(old))
+    changed = 0
+    for i, m in enumerate(new["measures"]):
+        t0, t1 = m["beatTimes"][0], m["beatTimes"][-1]
+        # Compasso entra se pelo menos metade dele está dentro do trecho.
+        if min(t1, b) - max(t0, a) >= (t1 - t0) * 0.5:
+            data["measures"][i]["events"] = m["events"]
+            changed += 1
+    if not changed:
+        raise HTTPException(400, "O trecho é curto demais: selecione pelo menos meio compasso.")
+    src = data.setdefault("source", {})
+    src["retranscribed"] = (src.get("retranscribed") or []) + [[round(a, 2), None if b == float("inf") else round(b, 2)]]
+    return services.save_tab(tid, data, f"Trecho transcrito novamente ({changed} compassos)")
 
 
 @app.post("/api/tabs")

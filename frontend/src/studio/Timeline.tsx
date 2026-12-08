@@ -9,11 +9,13 @@ interface Props {
   measureStarts: number[]
   loop: [number, number] | null   // segundos
   onSeek: (t: number) => void
+  onSelect?: (a: number, b: number) => void  // arraste: seleciona um trecho (vira loop)
 }
 
 /** Faixa de visão geral: forma de onda, compassos, loop e cursor. Clique para buscar. */
-export default function Timeline({ waveform, duration, getTime, playing, time, measureStarts, loop, onSeek }: Props) {
+export default function Timeline({ waveform, duration, getTime, playing, time, measureStarts, loop, onSeek, onSelect }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const drag = useRef<{ x: number; t: number } | null>(null)
   useEffect(() => {
     const c = ref.current
     if (!c) return
@@ -51,10 +53,22 @@ export default function Timeline({ waveform, duration, getTime, playing, time, m
   }, [waveform, duration, time, playing, getTime, measureStarts, loop])
 
   return (
-    <div className="timeline" onMouseDown={e => {
-      const r = e.currentTarget.getBoundingClientRect()
-      if (duration) onSeek(((e.clientX - r.left) / r.width) * duration)
-    }}>
+    <div className="timeline" title="Clique para ir até o ponto; arraste para selecionar um trecho (loop)"
+      onPointerDown={e => {
+        const r = e.currentTarget.getBoundingClientRect()
+        if (!duration) return
+        drag.current = { x: e.clientX, t: ((e.clientX - r.left) / r.width) * duration }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerUp={e => {
+        const d = drag.current
+        drag.current = null
+        if (!d || !duration) return
+        const r = e.currentTarget.getBoundingClientRect()
+        const t = Math.max(0, Math.min(duration, ((e.clientX - r.left) / r.width) * duration))
+        if (onSelect && Math.abs(e.clientX - d.x) > 6) onSelect(Math.min(d.t, t), Math.max(d.t, t))
+        else onSeek(d.t)
+      }}>
       <canvas ref={ref} />
     </div>
   )

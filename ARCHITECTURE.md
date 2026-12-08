@@ -50,9 +50,26 @@
 miniatura; 404 = indisponível, 401/403 = restrito) e identifica a música no MusicBrainz. O projeto guarda
 esses dados em `projects.source` (JSON com link, canal e configurações usadas). O áudio vem de um arquivo
 enviado pelo usuário: não há download do YouTube. A tela `YouTubeImport.tsx` encadeia upload (progresso
-real dos bytes), análise, separação e transcrição usando os mesmos jobs e o mesmo `transcribeToTab`
-(`lib/transcribeFlow.ts`) do estúdio, mostrando o progresso real de cada etapa. Se a separação não
-encontra o instrumento com confiança, a tab é gerada do mix completo e o usuário é avisado.
+real dos bytes), análise, detecção de instrumentos e transcrição usando os mesmos jobs e o mesmo
+`transcribeToTab` (`lib/transcribeFlow.ts`) do estúdio, mostrando o progresso real de cada etapa.
+
+### Transcrição automática por instrumento
+
+1. `RangeSelector.tsx` decodifica o arquivo no navegador (forma de onda e duração) e permite escolher um trecho.
+2. `POST /api/projects/{id}/detect` (job): `separation.separate(start, end)` processa só o trecho (com 1 s de
+   margem) e mescla nas faixas já existentes; `stems.covered` guarda os trechos já separados, que não são
+   refeitos. Depois `instruments.detect` mede nível e atividade de cada faixa no trecho e estima o timbre da
+   guitarra (energia acima de 2,5 kHz e planicidade espectral → distorcida; brilho sem saturação → violão;
+   senão limpa), sempre com confiança. Guitarra e baixo viram faixas; piano e "outros" só são sugeridos.
+   Sem Demucs, tenta guitarra e baixo do mix, com confiança baixa.
+3. Para cada parte, o Basic Pitch roda no navegador apenas sobre o trecho (`transcribe.ts` recorta o áudio) e
+   `tabs/from-notes` gera a tab com `source.batch`/`part`/`confidence`. Todas as tabs de um projeto usam a
+   mesma grade de compassos da análise, por isso tocam alinhadas.
+4. Retranscrição: `tabs/from-notes` com `replace_tab_id` troca só os compassos do trecho na tab existente e
+   salva como versão.
+
+O player (`player.ts`) junta a faixa do editor e até 3 outras: cada faixa usa um bloco de 16 canais MIDI
+(o SpessaSynth recebe 64 canais), então bends e timbres de uma não afetam as outras.
 
 ## Formato da tablatura (JSON)
 
@@ -94,6 +111,11 @@ encontra o instrumento com confiança, a tab é gerada do mix completo e o usuá
 * Afinação: detectamos o desvio em cents do A440 e a nota mais grave tocada; afinações como
   Drop D são inferidas, não garantidas.
 * Detecção de compasso assume 4/4 (o usuário pode ajustar).
-* Separação com Demucs em CPU leva alguns minutos por música.
+* Separação com Demucs em CPU: medido ~4× o tempo do áudio (40 s de música ≈ 3 min). Selecionar um trecho
+  reduz bastante.
 * Importação do YouTube não obtém o áudio do vídeo (não há meio autorizado); o usuário envia o arquivo.
-  Guitarra limpa, distorcida ou elétrica muda o timbre de reprodução, não o algoritmo de transcrição.
+* O Demucs junta todas as guitarras numa faixa só: guitarra base e solo tocadas juntas saem na mesma tab.
+* O timbre (limpa/distorcida/violão) é uma heurística calibrada em sinais sintéticos; muda o som da
+  reprodução e o rótulo da faixa, não o algoritmo de transcrição.
+* Em guitarra distorcida o Basic Pitch ouve harmônicos e oscilações como notas, bends e vibratos que não
+  existem; a afinação exige repetição da nota mais grave para não ser enganada por notas falsas.

@@ -1,7 +1,7 @@
 import { WorkletSynthesizer } from 'spessasynth_lib'
 import { totalDuration } from '../lib/tab'
 import type { TabData } from '../lib/types'
-import { BEND_RANGE, eventsOf, perform, type PerfEvent, type Performance } from './perform'
+import { BEND_RANGE, eventsOf, ORDER, perform, type PerfEvent, type Performance } from './perform'
 import { StringSynth } from './synth'
 
 /**
@@ -18,6 +18,9 @@ const LOOKAHEAD = 0.1    // segundos de eventos enfileirados à frente
 const TICK_MS = 20       // intervalo do agendador
 // Números de controladores MIDI usados.
 const CC = { volume: 7, pan: 10, reverb: 91, chorus: 93, soundOff: 120, notesOff: 123 }
+/** Faixas tocadas juntas: cada uma usa um bloco de 16 canais (o canal 9 de cada bloco é percussão). */
+export const MAX_TRACKS = 4
+const CHANNELS = MAX_TRACKS * 16
 
 /** Motor de som: carregando, SoundFont ou sintetizador básico (plano B). */
 export type EngineState = 'loading' | 'soundfont' | 'basic'
@@ -34,7 +37,10 @@ export class Player {
   private sf: WorkletSynthesizer | null = null
   engine: EngineState = 'loading'
   loadProgress = 0
-  private perf: Performance | null = null
+  private perf: Performance | null = null       // faixa principal (a que está no editor)
+  private channels: Performance['channels'] = []
+  private main: TabData | null = null
+  private extras: TabData[] = []                // outras faixas audíveis junto com a principal
   private events: PerfEvent[] = []
   private ptr = 0           // próximo evento a agendar
   private beatPtr = 0
@@ -96,6 +102,9 @@ export class Player {
       synth.connect(this.fade)
       await synth.isReady
       await synth.soundBankManager.addSoundBank(buf.buffer, 'main')
+      // Canais extras para várias faixas; o núcleo confirma cada um de forma assíncrona.
+      for (let i = synth.midiChannels.length; i < CHANNELS; i++) synth.addNewChannel()
+      for (let w = 0; w < 50 && synth.midiChannels.length < CHANNELS; w++) await new Promise(r => setTimeout(r, 20))
       this.sf = synth
       this.engine = 'soundfont'
       this.configured = ''
@@ -123,12 +132,27 @@ export class Player {
     }
   }
 
-  /** Recalcula a execução quando a tab muda. */
+  /** Recalcula a execução quando a tab principal muda. */
   setTab(d: TabData | null) {
-    this.perf = d ? perform(d) : null
-    this.events = this.perf ? eventsOf(this.perf) : []
-    this.basic.bass = d?.instrument === 'bass'
-    this.tabDuration = d ? totalDuration(d) : 0
+    this.main = d
+    this.rebuild()
+  }
+
+  /** Outras faixas do projeto que tocam junto com a principal (mute/solo do editor). */
+  setExtras(ds: TabData[]) {
+    this.extras = ds.slice(0, MAX_TRACKS - 1)
+    this.rebuild()
+  }
+
+  /** Junta as execuções de todas as faixas audíveis num único fluxo de eventos. */
+  private rebuild() {
+    const tracks = [this.main, ...this.extras].filter((d): d is TabData => !!d)
+    const perfs = tracks.map((d, i) => perform(d, i * 16))
+    this.perf = perfs[0] ?? null // batidas do metrônomo vêm da primeira faixa audível
+    this.channels = perfs.flatMap(p => p.channels)
+    this.events = perfs.flatMap(p => eventsOf(p)).sort((a, b) => a.t - b.t || ORDER[a.kind] - ORDER[b.kind])
+    this.basic.bass = this.main?.instrument === 'bass'
+    this.tabDuration = Math.max(0, ...tracks.map(totalDuration))
     this.configure()
     // Edição durante a reprodução: continua da posição atual já com as notas novas.
     this.resetPointers(this.playing ? this.songAt(this.ctx.currentTime + LOOKAHEAD) : this.pausedAt)
@@ -136,13 +160,14 @@ export class Player {
 
   /** Programa, faixa de bend, pan e efeitos por canal; só reenviados quando o timbre muda. */
   private configure() {
-    const sf = this.sf, p = this.perf
-    if (!sf || !p) return
-    const key = JSON.stringify(p.channels)
+    const sf = this.sf
+    if (!sf || !this.channels.length) return
+    const key = JSON.stringify(this.channels)
     if (key === this.configured) return
     this.configured = key
     const cc = (ch: number, c: number, v: number) => sf.controllerChange(ch, c as never, v)
-    for (const c of p.channels) {
+    for (const c of this.channels) {
+      if (c.ch >= sf.midiChannels.length) continue // canal extra ainda não criado
       sf.programChange(c.ch, c.program)
       cc(c.ch, 101, 0); cc(c.ch, 100, 0); cc(c.ch, 6, BEND_RANGE); cc(c.ch, 38, 0) // RPN 0: faixa do pitch bend
       cc(c.ch, 101, 127); cc(c.ch, 100, 127) // fecha o RPN
@@ -275,8 +300,8 @@ export class Player {
   /** Silencia todos os canais (exceto percussão) e centraliza o pitch bend. */
   private silence(at: number, hard = true) {
     const sf = this.sf!
-    for (let ch = 0; ch < 16; ch++) {
-      if (ch === 9) continue
+    for (let ch = 0; ch < Math.min(CHANNELS, sf.midiChannels.length); ch++) {
+      if (ch % 16 === 9) continue
       sf.controllerChange(ch, (hard ? CC.soundOff : CC.notesOff) as never, 0, { time: at })
       sf.pitchWheel(ch, 8192, { time: at + 0.001 })
     }

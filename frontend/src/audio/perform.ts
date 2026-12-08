@@ -50,8 +50,8 @@ function ramp(from: number, to: number, t0: number, t1: number, steps: number, c
   return out
 }
 
-/** Gera notas, canais e batidas de toda a tab. */
-export function perform(d: TabData): Performance {
+/** Gera notas, canais e batidas de toda a tab. chBase desloca os canais (uma faixa por bloco de 16). */
+export function perform(d: TabData, chBase = 0): Performance {
   const sound = soundFor(d.sound, d.instrument)
   const sub = d.subdivision
   const T = ticksPerMeasure(d)
@@ -70,7 +70,7 @@ export function perform(d: TabData): Performance {
         let ch = NORMAL_CH[n.s] ?? 0
         if (fx.harm) { midi += HARMONIC[n.f] ?? 12; midi -= n.f; ch = HARM_CH }
         else if (fx.pm || fx.x) ch = MUTED_CH[n.s] ?? 15
-        raw.push({ t: t0 + i * strum, end: t1, midi, vel: velocityFor(e.tick, sub, fx), ch, pitch: [], fx, mi, tick: e.tick, s: n.s })
+        raw.push({ t: t0 + i * strum, end: t1, midi, vel: velocityFor(e.tick, sub, fx), ch: ch + chBase, pitch: [], fx, mi, tick: e.tick, s: n.s })
       })
     }
   })
@@ -118,10 +118,10 @@ export function perform(d: TabData): Performance {
   const strings = d.tuning.length
   for (let s = 0; s < strings; s++) {
     const pan = 64 + Math.round((s - (strings - 1) / 2) * 4) // leve abertura estéreo
-    channels.push({ ch: NORMAL_CH[s], program: sound.program, pan, reverb: sound.reverb, chorus: sound.chorus })
-    channels.push({ ch: MUTED_CH[s], program: sound.pmProgram, pan, reverb: sound.reverb, chorus: 0 })
+    channels.push({ ch: NORMAL_CH[s] + chBase, program: sound.program, pan, reverb: sound.reverb, chorus: sound.chorus })
+    channels.push({ ch: MUTED_CH[s] + chBase, program: sound.pmProgram, pan, reverb: sound.reverb, chorus: 0 })
   }
-  channels.push({ ch: HARM_CH, program: sound.harmProgram, pan: 64, reverb: sound.reverb + 10, chorus: 0 })
+  channels.push({ ch: HARM_CH + chBase, program: sound.harmProgram, pan: 64, reverb: sound.reverb + 10, chorus: 0 })
 
   const beats: { t: number; down: boolean }[] = []
   d.measures.forEach((_, mi) => { for (let b = 0; b < d.timeSig[0]; b++) beats.push({ t: timeAt(d, mi, b * sub), down: b === 0 }) })
@@ -136,7 +136,7 @@ function dedupe(c: ChannelSetup[]) {
 
 /** A execução como fluxo de eventos MIDI ordenado por tempo (segundos da música). */
 export interface PerfEvent { t: number; ch: number; kind: 'off' | 'pw' | 'on'; midi: number; value: number; note: PerfNote }
-const ORDER = { off: 0, pw: 1, on: 2 } // no mesmo instante: solta, ajusta o pitch, depois toca
+export const ORDER = { off: 0, pw: 1, on: 2 } // no mesmo instante: solta, ajusta o pitch, depois toca
 
 export function eventsOf(p: Performance): PerfEvent[] {
   const out: PerfEvent[] = []

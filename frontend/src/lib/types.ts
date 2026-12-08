@@ -21,9 +21,13 @@ export interface TabData {
   subdivision: number
   measures: Measure[]
   sound?: string   // timbre de reprodução (ver audio/sounds.ts)
-  source?: { type: string; model?: string; stem?: string; mode?: string; tuning_reason?: string; notes_detected?: number; start?: number | null; end?: number | null }
+  source?: {
+    type: string; model?: string; stem?: string; mode?: string; tuning_reason?: string; notes_detected?: number; start?: number | null; end?: number | null
+    batch?: string; part?: string; kind?: string; confidence?: number   // faixa criada pela identificação automática
+    retranscribed?: [number, number | null][]                         // trechos transcritos novamente
+  }
 }
-export interface TabRef { id: string; name: string; instrument: Instrument; favorite: boolean; updated: number; project_id?: string; project?: string; artist?: string; folder_id?: string; source?: ProjectSource | null }
+export interface TabRef { id: string; name: string; instrument: Instrument; favorite: boolean; updated: number; created?: number; project_id?: string; project?: string; artist?: string; folder_id?: string; source?: ProjectSource | null }
 export interface Tab extends TabRef { data: TabData; versions?: number }
 
 export interface Analysis {
@@ -33,12 +37,18 @@ export interface Analysis {
   waveform: number[]
 }
 export interface Stem { label: string; file: string; level_db: number; activity: number; present: boolean }
-export interface Job { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'error'; progress: number; message: string; error: string | null }
+export interface Job { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'error'; progress: number; message: string; error: string | null; result?: unknown }
+/** Instrumento identificado num trecho (resultado de /detect). */
+export interface DetectedPart {
+  stem: string; label: string; instrument: Instrument; sound: string; kind: string; mode: string
+  transcribe: boolean; confidence: number; note: string; level_db: number; activity: number
+}
+export interface Detection { parts: DetectedPart[]; separated: boolean; start: number | null; end: number | null; reason: string }
 export interface Project {
   id: string; name: string; artist: string; folder_id: string | null
   audio_file: string | null; audio_name: string | null
   analysis: Analysis | null
-  stems: { model: string; stems: Record<string, Stem> } | null
+  stems: { model: string; stems: Record<string, Stem>; covered?: [number, number][]; detection?: Detection } | null
   source?: ProjectSource | null
   favorite: boolean; created: number; updated: number
   tabs: TabRef[]; jobs: Job[]

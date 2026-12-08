@@ -74,6 +74,8 @@ export const api = {
   deleteProject: (id: string) => req('DELETE', `/api/projects/${id}`),
   analyze: (id: string) => req<Job>('POST', `/api/projects/${id}/analyze`),
   separate: (id: string) => req<Job>('POST', `/api/projects/${id}/separate`),
+  /** Separa o trecho (se preciso) e identifica os instrumentos presentes; o resultado vem em job.result. */
+  detect: (id: string, b: { start?: number | null; end?: number | null; separate?: boolean; identify?: boolean }) => req<Job>('POST', `/api/projects/${id}/detect`, b),
   job: (id: string) => req<Job>('GET', `/api/jobs/${id}`),
   audioUrl: (id: string, stem = 'mix') => `/api/projects/${id}/audio?stem=${stem}`,
 

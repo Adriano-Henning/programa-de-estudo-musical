@@ -322,6 +322,12 @@ def _context(sess: Session, ui: dict) -> str:
         if st:
             parts.append("Instrumentos (separação): " + ", ".join(
                 f"{v['label']} {'presente' if v['present'] else 'ausente/baixo'} ({v['level_db']} dB)" for v in st.values()))
+        det = (p.get("stems") or {}).get("detection")
+        if det:  # resultado da identificação automática (importação)
+            rng = f"{det.get('start') or 0:.0f}s–{det['end']:.0f}s" if det.get("end") else "música inteira"
+            parts.append(f"Identificação automática ({rng}): " + "; ".join(
+                f"{x['label']} (confiança {x['confidence']:.0%}, {x['note']})" for x in det["parts"])
+                + ". O timbre (limpa/distorcida/violão) é uma estimativa.")
         tabs = db.q("SELECT id,name,instrument FROM tabs WHERE project_id=? ORDER BY updated DESC", (p["id"],))
         if tabs:
             parts.append("Tabs do projeto: " + "; ".join(f"{t['name']} [{t['instrument']}] id={t['id']}" for t in tabs))
