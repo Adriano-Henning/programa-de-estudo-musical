@@ -57,10 +57,8 @@ export default function ChatPanel({ projectId, tabId, aiConfigured, getUi, flush
       if (c[0]) { setChatId(c[0].id); api.chat(c[0].id).then(x => setMsgs(x.display)) }
     }).catch(() => {})
   }, [projectId])
-  // Rola para a última mensagem.
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }) }, [msgs, busy])
 
-  // Abre uma conversa salva.
   const open = async (id: string) => {
     if (!id) { setChatId(null); setMsgs([]); return }
     setChatId(id); setMsgs((await api.chat(id)).display)
@@ -86,8 +84,8 @@ export default function ChatPanel({ projectId, tabId, aiConfigured, getUi, flush
   return (
     <aside className="chat">
       <div className="chat-h">
-        <Sparkles size={15} color="var(--accent)" />
-        <select className="input grow" style={{ height: 26 }} value={chatId ?? ''} onChange={e => open(e.target.value)}>
+        <Sparkles size={15} />
+        <select className="input grow" aria-label="Conversa" value={chatId ?? ''} onChange={e => open(e.target.value)}>
           <option value="">Nova conversa</option>
           {chats.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
@@ -95,8 +93,8 @@ export default function ChatPanel({ projectId, tabId, aiConfigured, getUi, flush
         <button className="btn ghost icon sm" title="Fechar chat" onClick={onClose}><X size={14} /></button>
       </div>
       <div className="chat-log" ref={log}>
-        {!aiConfigured && <div className="notice">Para conversar com a IA, adicione sua chave (Anthropic ou Vercel AI Gateway) em Configurações.
-          <div style={{ marginTop: 8 }}><button className="btn sm" onClick={onSettings}>Abrir configurações</button></div></div>}
+        {!aiConfigured && <div className="notice stack sm" style={{ alignItems: 'flex-start' }}>Para conversar com a IA, adicione sua chave (Anthropic ou Vercel AI Gateway) em Configurações.
+          <button className="btn sm" onClick={onSettings}>Abrir configurações</button></div>}
         {msgs.length === 0 && aiConfigured && <div className="msg system">
           Pergunte sobre a música ou peça alterações. O assistente vê a análise do áudio, a tab aberta e o trecho selecionado, e edita a tablatura diretamente.</div>}
         {msgs.map((m, i) => (
@@ -111,11 +109,11 @@ export default function ChatPanel({ projectId, tabId, aiConfigured, getUi, flush
       </div>
       <div className="chat-in">
         {msgs.length === 0 && <div className="chips">{SUGGESTIONS.map(s => <button key={s} className="chip" disabled={!aiConfigured} onClick={() => send(s)}>{s}</button>)}</div>}
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <textarea className="input grow" rows={2} placeholder={aiConfigured ? 'Converse, tire dúvidas ou peça uma alteração…' : 'Configure a chave da API para usar o chat'}
+        <div className="composer">
+          <textarea rows={2} placeholder={aiConfigured ? 'Converse, tire dúvidas ou peça uma alteração…' : 'Configure a chave da API para usar o chat'}
             disabled={!aiConfigured} value={text} onChange={e => setText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
-          <button className="btn primary icon" style={{ height: 36, width: 36 }} disabled={!aiConfigured || busy || !text.trim()} onClick={() => send()} aria-label="Enviar"><Send size={15} /></button>
+          <button className="btn primary icon sm" disabled={!aiConfigured || busy || !text.trim()} onClick={() => send()} aria-label="Enviar"><Send size={14} /></button>
         </div>
       </div>
     </aside>

@@ -72,19 +72,16 @@ def row(r):
 
 
 def q(sql: str, args=()):
-    """SELECT que retorna todas as linhas como dicts."""
     with conn() as c:
         return [row(r) for r in c.execute(sql, args).fetchall()]
 
 
 def q1(sql: str, args=()):
-    """SELECT que retorna só a primeira linha (ou None)."""
     r = q(sql, args)
     return r[0] if r else None
 
 
 def ex(sql: str, args=()):
-    """Executa um comando de escrita."""
     with conn() as c:
         c.execute(sql, args)
 

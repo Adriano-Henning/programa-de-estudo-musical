@@ -12,6 +12,7 @@
 └───────────────▲──────────────────────────────────────────────────────────────────────┘
                 │ HTTP/JSON (proxy do Vite /api → :8000)
 ┌───────────────┴──────────────── Backend Python (FastAPI) ────────────────────────────┐
+│ routes/*          API REST: system, folders, projects, tabs, chats (main.py junta)   │
 │ audio/loader      decodifica MP3/WAV/FLAC/OGG/M4A (soundfile → ffmpeg embutido)      │
 │ audio/analysis    BPM, batidas, compassos, tom, afinação (cents), acordes (librosa)  │
 │ audio/separation  Demucs htdemucs_6s: guitarra, baixo, bateria, voz, piano, outros   │

@@ -9,13 +9,12 @@ import Settings from './views/Settings'
 import Studio from './views/Studio'
 import YouTubeImport from './views/YouTubeImport'
 
-/** Telas do app; a rota fica no hash da URL (#studio/projeto/tab). */
+// A rota fica no hash da URL: #studio/<projeto>/<tab>.
 export type Route =
   | { view: 'home' } | { view: 'library' } | { view: 'settings' } | { view: 'youtube' }
   | { view: 'search'; title?: string; artist?: string }
   | { view: 'studio'; projectId: string; tabId?: string }
 
-/** Hash da URL -> rota. */
 function parseHash(): Route {
   const h = decodeURIComponent(location.hash.slice(1))
   const [view, a, b] = h.split('/')
@@ -25,7 +24,6 @@ function parseHash(): Route {
   return { view: 'home' }
 }
 
-/** Rota -> hash da URL. */
 function toHash(r: Route) {
   if (r.view === 'studio') return `#studio/${r.projectId}${r.tabId ? '/' + r.tabId : ''}`
   if (r.view === 'search') return `#search${r.title ? '/' + encodeURIComponent(r.title) + '/' + encodeURIComponent(r.artist || '') : ''}`
@@ -34,14 +32,20 @@ function toHash(r: Route) {
 
 export type Nav = (r: Route) => void
 
-/** Layout principal: barra lateral de navegação + tela atual. */
+const NAV: ['home' | 'youtube' | 'library' | 'search' | 'settings', typeof Cog, string][] = [
+  ['home', LayoutDashboard, 'Início'],
+  ['youtube', MonitorPlay, 'Importar do YouTube'],
+  ['library', LibIcon, 'Biblioteca'],
+  ['search', SearchIcon, 'Buscar tablaturas'],
+  ['settings', Cog, 'Configurações'],
+]
+
 export default function App() {
   const [route, setRoute] = useState<Route>(parseHash)
   const [recent, setRecent] = useState<Project[]>([])
   const [health, setHealth] = useState<{ separation: boolean; ai_configured: boolean } | null>(null)
   const [online, setOnline] = useState(true)
 
-  // Navega gravando no histórico; voltar/avançar do navegador relê o hash.
   const nav: Nav = useCallback(r => { history.pushState(null, '', toHash(r)); setRoute(r) }, [])
   useEffect(() => {
     const on = () => setRoute(parseHash())
@@ -49,14 +53,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', on)
   }, [])
 
-  // Atualiza projetos recentes e status do backend a cada troca de tela.
   const refresh = useCallback(() => {
     api.projects().then(p => { setRecent(p.slice(0, 6)); setOnline(true) }).catch(() => setOnline(false))
     api.health().then(setHealth).catch(() => setHealth(null))
   }, [])
   useEffect(() => { refresh() }, [refresh, route.view])
-
-  const is = (v: string) => route.view === v
 
   return (
     <div className="shell">
@@ -66,11 +67,9 @@ export default function App() {
           <div>Programa de Estudo Musical<small>tablaturas com IA</small></div>
         </div>
         <nav className="nav">
-          <button className={is('home') ? 'on' : ''} onClick={() => nav({ view: 'home' })}><LayoutDashboard size={16} /><span>Início</span></button>
-          <button className={is('youtube') ? 'on' : ''} onClick={() => nav({ view: 'youtube' })}><MonitorPlay size={16} /><span>Importar do YouTube</span></button>
-          <button className={is('library') ? 'on' : ''} onClick={() => nav({ view: 'library' })}><LibIcon size={16} /><span>Biblioteca</span></button>
-          <button className={is('search') ? 'on' : ''} onClick={() => nav({ view: 'search' })}><SearchIcon size={16} /><span>Buscar tablaturas</span></button>
-          <button className={is('settings') ? 'on' : ''} onClick={() => nav({ view: 'settings' })}><Cog size={16} /><span>Configurações</span></button>
+          {NAV.map(([view, Icon, label]) => (
+            <button key={view} className={route.view === view ? 'on' : ''} onClick={() => nav({ view })} title={label}><Icon size={16} /><span>{label}</span></button>
+          ))}
           {recent.length > 0 && <div className="nav-label">Projetos recentes</div>}
           {recent.map(p => (
             <button key={p.id} className={route.view === 'studio' && route.projectId === p.id ? 'on' : ''}

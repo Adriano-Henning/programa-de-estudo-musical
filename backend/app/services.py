@@ -27,7 +27,6 @@ def save_tab(tab_id: str, data: dict, label: str = "Edição") -> dict:
     old = get_tab(tab_id)
     db.ex("INSERT INTO tab_versions(tab_id,data,label,created) VALUES(?,?,?,?)",
           (tab_id, db.dumps(old["data"]), label, db.now()))
-    # Mantém só as 50 versões mais recentes.
     db.ex("""DELETE FROM tab_versions WHERE tab_id=? AND id NOT IN
              (SELECT id FROM tab_versions WHERE tab_id=? ORDER BY id DESC LIMIT 50)""", (tab_id, tab_id))
     db.ex("UPDATE tabs SET data=?, instrument=?, updated=? WHERE id=?",

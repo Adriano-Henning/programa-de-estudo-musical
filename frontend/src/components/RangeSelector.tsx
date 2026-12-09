@@ -15,7 +15,7 @@ interface Props {
 const MIN_LEN = 2 // segundos
 
 /** "m:ss", "mm:ss" ou segundos -> segundos (null se inválido). */
-export function parseTime(s: string): number | null {
+function parseTime(s: string): number | null {
   const t = s.trim()
   if (!t) return null
   const m = /^(\d+):([0-5]?\d(?:[.,]\d+)?)$/.exec(t)
@@ -155,18 +155,18 @@ export default function RangeSelector({ peaks, duration, audioUrl, value, onChan
         aria-valuenow={Math.round(sel[0])} aria-valuetext={`${fmtTime(sel[0])} até ${fmtTime(sel[1])}`}>
         <canvas ref={canvas} />
       </div>
-      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+      <div className="row wrap mt-sm">
         <button className="btn sm" onClick={togglePreview} title="Ouvir o trecho selecionado">
           {playing ? <Pause size={13} /> : <Play size={13} />}{playing ? 'Parar' : 'Ouvir trecho'}</button>
-        <label className="row lbl" style={{ gap: 4 }}>Início
-          <input className="input" style={{ width: 70, height: 28 }} value={texts[0]} aria-label="Tempo inicial"
+        <label className="row label">Início
+          <input className="input" value={texts[0]} aria-label="Tempo inicial"
             onChange={e => setTexts([e.target.value, texts[1]])} onBlur={e => commitText(0, e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') commitText(0, (e.target as HTMLInputElement).value) }} /></label>
-        <label className="row lbl" style={{ gap: 4 }}>Fim
-          <input className="input" style={{ width: 70, height: 28 }} value={texts[1]} aria-label="Tempo final"
+        <label className="row label">Fim
+          <input className="input" value={texts[1]} aria-label="Tempo final"
             onChange={e => setTexts([texts[0], e.target.value])} onBlur={e => commitText(1, e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') commitText(1, (e.target as HTMLInputElement).value) }} /></label>
-        <span className="muted" style={{ fontSize: 12 }}>
+        <span className="label">
           {value ? `Trecho de ${fmtTime(Math.round(sel[1] - sel[0]))}` : `Música inteira (${fmtTime(duration)})`}</span>
         <span className="spacer" />
         <button className={`btn sm ${value ? '' : 'on'}`} onClick={() => onChange(null)}>Música inteira</button>

@@ -1,14 +1,15 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Upload, X } from 'lucide-react'
 import { api } from '../lib/api'
+import { fmtSize } from '../lib/tab'
 import type { Folder, Project, Tab } from '../lib/types'
 
-/** Janela modal genérica; clicar fora fecha. */
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="modal-bg" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="modal-bg" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
       <div className="modal" role="dialog" aria-label={title}>
-        <div className="card-h"><h2 className="grow">{title}</h2><button className="btn ghost icon" onClick={onClose} aria-label="Fechar"><X size={16} /></button></div>
+        <div className="card-h"><h2 className="grow">{title}</h2><button className="btn ghost icon sm" onClick={onClose} aria-label="Fechar"><X size={15} /></button></div>
         <div className="card-b">{children}</div>
         <div className="modal-f">{footer}</div>
       </div>
@@ -16,27 +17,24 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   )
 }
 
-// Extensões aceitas no seletor de arquivos.
 const ACCEPT = '.mp3,.wav,.flac,.ogg,.oga,.m4a,.aac,.opus,.aiff,.aif,.wma,.webm,audio/*'
 
-/** Área para arrastar ou escolher um arquivo de áudio. */
 export function DropZone({ onFile, compact }: { onFile: (f: File) => void; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   return (
-    <div className={`drop ${over ? 'over' : ''}`} style={compact ? { padding: 16 } : undefined}
-      onClick={() => input.current?.click()}
+    <div className={`drop ${compact ? 'compact' : ''} ${over ? 'over' : ''}`} role="button" tabIndex={0}
+      onClick={() => input.current?.click()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') input.current?.click() }}
       onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) onFile(f) }}>
-      <Upload size={20} color="var(--accent)" />
-      <div><b>Envie uma música</b> <span className="muted">— arraste aqui ou clique</span></div>
-      <div className="muted" style={{ fontSize: 12 }}>MP3, WAV, FLAC, OGG, M4A e outros. A análise começa automaticamente.</div>
+      <div className="drop-icon"><Upload size={18} /></div>
+      <div><b>Envie uma música</b> <span className="muted">— arraste aqui ou clique para escolher</span></div>
+      <div className="label">MP3, WAV, FLAC, OGG, M4A e outros formatos</div>
       <input ref={input} type="file" accept={ACCEPT} hidden onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
     </div>
   )
 }
 
-/** Confirma nome, artista e pasta antes de enviar o áudio. */
 export function UploadDialog({ file, folders, onClose, onDone }: { file: File; folders: Folder[]; onClose: () => void; onDone: (p: Project) => void }) {
   const [name, setName] = useState(file.name.replace(/\.[^.]+$/, ''))
   const [artist, setArtist] = useState('')
@@ -50,7 +48,7 @@ export function UploadDialog({ file, folders, onClose, onDone }: { file: File; f
   return (
     <Modal title="Novo projeto a partir de áudio" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn primary" disabled={busy || !name.trim()} onClick={submit}>{busy ? 'Enviando…' : 'Enviar e analisar'}</button></>}>
-      <div className="notice">{file.name} · {(file.size / 1048576).toFixed(1)} MB</div>
+      <div className="notice">{file.name} · {fmtSize(file.size)}</div>
       <label className="field">Nome da música<input className="input" value={name} onChange={e => setName(e.target.value)} autoFocus /></label>
       <label className="field">Artista<input className="input" value={artist} onChange={e => setArtist(e.target.value)} placeholder="Opcional" /></label>
       {folders.length > 0 && <label className="field">Pasta
@@ -62,7 +60,6 @@ export function UploadDialog({ file, folders, onClose, onDone }: { file: File; f
   )
 }
 
-/** Cria um projeto sem áudio com uma tab em branco. */
 export function NewTabDialog({ onClose, onDone }: { onClose: () => void; onDone: (p: Project, t: Tab) => void }) {
   const [name, setName] = useState('')
   const [instrument, setInstrument] = useState('guitar')
@@ -77,7 +74,7 @@ export function NewTabDialog({ onClose, onDone }: { onClose: () => void; onDone:
     <Modal title="Tablatura em branco" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={submit}>Criar</button></>}>
       <label className="field">Nome<input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Minha composição" autoFocus /></label>
-      <div className="row">
+      <div className="row top">
         <label className="field grow">Instrumento
           <select className="input" value={instrument} onChange={e => setInstrument(e.target.value)}>
             <option value="guitar">Guitarra</option><option value="acoustic">Violão</option><option value="bass">Baixo</option>

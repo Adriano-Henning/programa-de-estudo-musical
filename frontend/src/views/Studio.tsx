@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Metronome, MessageSquare, Pause, Play, Plus, RefreshCw, Repeat, Star, Trash2, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Metronome, MessageSquare, Pause, Play, Plus, RefreshCw, Repeat, Trash2, Undo2, X } from 'lucide-react'
 import type { Nav } from '../App'
 import { getPlayer, MAX_TRACKS } from '../audio/player'
 import { SOUNDS, soundFor } from '../audio/sounds'
@@ -12,8 +12,9 @@ import SidePanel, { type TranscribeOpts } from '../studio/SidePanel'
 import TabView, { type Caret } from '../studio/TabView'
 import Timeline from '../studio/Timeline'
 import TrackList from '../studio/TrackList'
+import { FavButton, Progress } from '../components/ui'
 
-/** Ordem das faixas: as do mesmo lote da faixa aberta primeiro, depois as demais, por data de criação. */
+/** Faixas do mesmo lote da aberta primeiro; depois as demais, por data de criação. */
 function orderTracks(list: Tab[], currentBatch?: string): Tab[] {
   const key = (t: Tab) => [t.data.source?.batch === currentBatch && currentBatch ? 0 : 1, t.data.source?.batch ?? t.id, t.created ?? t.updated] as const
   return [...list].sort((a, b) => {
@@ -23,18 +24,15 @@ function orderTracks(list: Tab[], currentBatch?: string): Tab[] {
 }
 const audibleKey = (pid: string) => `tracks:${pid}`
 
-// Durações em ticks (semicolcheia a semibreve) e seus símbolos.
+// Durações em ticks, da semicolcheia à semibreve.
 const DURS: [number, string][] = [[1, '𝅘𝅥𝅯'], [2, '♪'], [4, '♩'], [8, '𝅗𝅥'], [16, '𝅝']]
-// Atalhos de teclado para efeitos.
 const FX_KEYS: Record<string, keyof Fx> = { h: 'h', p: 'p', v: 'v', m: 'pm', x: 'x', n: 'harm', l: 'lr', a: 'acc', g: 'gh' }
-// Botões de efeito: chave, rótulo e dica.
 const FX_BUTTONS: [keyof Fx, string, string][] = [
   ['h', 'H', 'Hammer-on (H)'], ['p', 'P', 'Pull-off (P)'], ['b', 'B', 'Bend (B)'], ['sl', 'S', 'Slide (S / Shift+S)'],
   ['v', '~', 'Vibrato (V)'], ['pm', 'PM', 'Palm mute (M)'], ['x', 'X', 'Nota abafada (X)'], ['harm', '◇', 'Harmônico (N)'],
   ['lr', 'LR', 'Let ring (L)'], ['acc', '>', 'Acento (A)'], ['gh', '( )', 'Ghost note (G)'],
 ]
 
-/** Estúdio: player, editor de tab, painel lateral e chat de um projeto. */
 export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; projectId: string; tabId?: string; onChange: () => void }) {
   const [project, setProject] = useState<Project | null>(null)
   const [err, setErr] = useState('')
@@ -60,16 +58,15 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
   const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
   const [ai, setAi] = useState(false)
   const [engine, setEngine] = useState({ state: 'loading', progress: 0 })
-  const [tracks, setTracks] = useState<Tab[]>([])        // todas as tabs do projeto (faixas)
+  const [tracks, setTracks] = useState<Tab[]>([])
   const [audible, setAudible] = useState<Set<string> | null>(null) // faixas que soam juntas
 
   const player = getPlayer()
-  const saveTimer = useRef<number | null>(null) // salvamento automático com atraso
-  const pending = useRef<{ data: TabData; label: string } | null>(null) // edição ainda não salva
+  const saveTimer = useRef<number | null>(null)
+  const pending = useRef<{ data: TabData; label: string } | null>(null)
   const fretBuf = useRef<{ v: number; t: number } | null>(null) // dígitos digitados (casas de 2 dígitos)
   const sheet = useRef<HTMLDivElement>(null)
 
-  // ---------- carregamento ----------
   const loadProject = useCallback(async () => {
     try { const p = await api.project(projectId); setProject(p); setErr(''); return p } catch (e) { setErr((e as Error).message); return null }
   }, [projectId])
@@ -90,7 +87,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     return () => { player.pause(); player.setAudio(null); player.setTab(null); player.setExtras([]); player.loop = null }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Consulta enquanto houver tarefas em segundo plano.
+  // Atualiza enquanto houver tarefas em segundo plano.
   const running = project?.jobs.some(j => j.status === 'running' || j.status === 'queued')
   useEffect(() => {
     if (!running) return
@@ -101,10 +98,9 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     return () => clearInterval(id)
   }, [running, loadProject, onChange])
 
-  // ---------- ligação com o player ----------
   const hasAudio = !!project?.audio_file
   const synced = !!data?.measures[0]?.beatTimes
-  // Faixas: carrega todas as tabs do projeto para tocarem juntas com a que está no editor.
+  // Todas as tabs do projeto viram faixas que podem tocar juntas.
   const tabIds = project?.tabs.map(t => t.id).join(',') ?? ''
   useEffect(() => {
     if (!tabIds) { setTracks([]); return }
@@ -116,7 +112,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
       setTracks(orderTracks(ts, cur?.data.source?.batch))
       setAudible(prev => {
         if (prev) return new Set([...prev].filter(id => ts.some(t => t.id === id)))
-        // Primeira vez: o que foi salvo para este projeto ou as faixas do mesmo lote da faixa aberta.
+        // Primeira vez: o que foi salvo para o projeto ou o lote da faixa aberta.
         let ids: string[] = []
         try { ids = JSON.parse(localStorage.getItem(audibleKey(projectId)) ?? '[]') } catch { /* armazenamento indisponível */ }
         ids = ids.filter(id => ts.some(t => t.id === id))
@@ -128,7 +124,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
   }, [tabIds, tab?.id, projectId])
   useEffect(() => { if (audible) localStorage.setItem(audibleKey(projectId), JSON.stringify([...audible])) }, [audible, projectId])
 
-  // A faixa do editor usa os dados em edição; as outras audíveis tocam junto.
+  // A faixa do editor toca com os dados em edição.
   const mainOn = !tab || tracks.length < 2 || !audible || audible.has(tab.id)
   useEffect(() => { player.setTab(mainOn ? data : null) }, [data, mainOn, player])
   useEffect(() => {
@@ -157,7 +153,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
       setEngine({ state: player.engine, progress: Math.round(player.loadProgress * 100) })
     }
     player.onStateChange()
-    // Os textos só precisam de ~10 Hz; cursor e forma de onda se animam sozinhos a cada quadro.
+    // Textos a ~10 Hz; cursor e forma de onda se animam sozinhos.
     const id = window.setInterval(() => { if (player.playing) setTime(player.time()) }, 100)
     return () => clearInterval(id)
   }, [player])
@@ -170,8 +166,6 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
 
   const where = data ? locate(data, time) : null
 
-  // ---------- edição e salvamento ----------
-  // Envia já a edição pendente ao servidor.
   const flush = useCallback(async () => {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
     const p = pending.current
@@ -182,7 +176,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     catch (e) { setSave('error'); setErr((e as Error).message) }
   }, [tab])
 
-  // Aplica a edição na hora e agenda o salvamento (agrupa edições rápidas).
+  // Aplica na hora e agrupa edições rápidas num só salvamento.
   const commit = useCallback((d: TabData, label: string) => {
     setData(d)
     pending.current = { data: d, label }
@@ -191,7 +185,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     saveTimer.current = window.setTimeout(() => { void flush() }, 900)
   }, [flush])
 
-  // Desfaz: descarta a edição pendente ou volta a versão salva anterior.
+  // Descarta a edição pendente ou volta à versão salva anterior.
   const undo = useCallback(async () => {
     if (!tab) return
     if (pending.current) {
@@ -202,7 +196,6 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     try { const t = await api.undo(tab.id); setTab(t); setData(t.data) } catch (e) { setNotice({ text: (e as Error).message }) }
   }, [tab])
 
-  // Operações do editor na célula selecionada.
   const noteAt = (d: TabData, c: Caret) => d.measures[c.mi]?.events.find(e => e.tick === c.tick)?.notes.find(n => n.s === c.s)
 
   const setFret = useCallback((c: Caret, f: number) => {
@@ -250,7 +243,6 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     commit(d, 'Duração alterada')
   }, [data, commit])
 
-  // Adicionar, inserir, apagar ou limpar compassos.
   const measureOp = useCallback((op: 'add' | 'insert' | 'delete' | 'clear') => {
     if (!data) return
     const d = cloneTab(data)
@@ -264,7 +256,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     if (op === 'delete') setCaret(null)
   }, [data, caret, commit])
 
-  // Teclado: transporte em qualquer lugar; edição quando há uma célula selecionada.
+  // Transporte funciona em qualquer lugar; edição só com uma célula selecionada.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -313,8 +305,6 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     return () => window.removeEventListener('keydown', onKey)
   }, [data, caret, dur, where?.mi, toggle, undo, seekMeasure, setFret, deleteNote, toggleFx, setEventDur])
 
-  // ---------- ações ----------
-  // Transcreve no navegador (Basic Pitch) e cria a tab no servidor.
   const runTranscription = useCallback(async (o: TranscribeOpts & { start?: number | null; end?: number | null; sound?: string | null }) => {
     if (!project || transcribing) return
     await flush()
@@ -335,7 +325,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     } finally { setTranscribing(null) }
   }, [project, transcribing, flush, loop, data, loadProject, onChange, openTab])
 
-  // Transcreve de novo só os compassos do loop na faixa aberta (a versão anterior fica no Desfazer).
+  // Só os compassos do loop; a versão anterior fica no Desfazer.
   const retranscribe = useCallback(async () => {
     if (!project || !tab || !data || !loop || transcribing) return
     await flush()
@@ -344,7 +334,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     const start = timeAt(data, loop[0], 0), end = timeAt(data, loop[1], ticksPerMeasure(data))
     setTranscribing({ p: 0, msg: 'Preparando' })
     try {
-      if (stem !== 'mix') { // garante a faixa separada nesse trecho (separa só o que faltar)
+      if (stem !== 'mix') { // separa só o que faltar desse trecho
         const j = await api.detect(project.id, { start, end, identify: false })
         const done = await waitJob(j.id, x => setTranscribing({ p: 0, msg: `Separando o trecho: ${x.message}` }))
         if (done.status === 'error') throw new Error(done.error ?? 'falha na separação')
@@ -365,7 +355,6 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     try { await api.separate(project.id); await loadProject() } catch (e) { setNotice({ text: (e as Error).message }) }
   }, [project, loadProject])
 
-  // Ferramentas de transformação (transpor, capo, simplificar…).
   const tool = useCallback(async (op: string, args: Record<string, unknown> = {}) => {
     if (!tab) return
     await flush()
@@ -378,7 +367,6 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     } catch (e) { setNotice({ text: (e as Error).message }) }
   }, [tab, flush, loadProject, openTab])
 
-  // Executa as ações pedidas pelo assistente.
   const onChatActions = useCallback(async (actions: ChatAction[], newTab: string | null) => {
     let reload = false
     for (const a of actions) {
@@ -390,7 +378,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     if (reload) { await loadProject(); if (newTab) await openTab(newTab) }
   }, [runTranscription, loadProject, openTab, nav])
 
-  // Estado da tela enviado ao chat como contexto.
+  // Contexto da tela enviado ao chat.
   const getUi = useCallback(() => ({
     selection: loop ? [loop[0] + 1, loop[1] + 1] : caret ? [caret.mi + 1, caret.mi + 1] : null,
     playhead_measure: where ? where.mi + 1 : null,
@@ -417,11 +405,8 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
     <div className="studio">
       <div className="topbar">
         <button className="btn ghost icon" onClick={() => nav({ view: 'home' })} title="Voltar"><ChevronLeft size={16} /></button>
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="title">{project.name}{project.artist && <span className="muted" style={{ fontWeight: 400 }}> — {project.artist}</span>}</div>
-        </div>
-        <button className="btn ghost icon" title="Favoritar projeto" onClick={async () => { await api.patchProject(project.id, { favorite: !project.favorite }); loadProject() }}>
-          <Star size={15} fill={project.favorite ? 'var(--accent)' : 'none'} color={project.favorite ? 'var(--accent)' : 'currentColor'} /></button>
+        <div className="grow title">{project.name}{project.artist && <span> — {project.artist}</span>}</div>
+        <FavButton on={project.favorite} size={15} title="Favoritar projeto" onToggle={async () => { await api.patchProject(project.id, { favorite: !project.favorite }); loadProject() }} />
         <button className={`btn ${chatOpen ? 'on' : ''}`} onClick={() => setChatOpen(!chatOpen)}><MessageSquare size={14} />Assistente</button>
       </div>
 
@@ -430,13 +415,13 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
           <button className="btn ghost icon" title="Compasso anterior ( [ )" onClick={() => seekMeasure((where?.mi ?? 0) - 1)} disabled={!data}><ChevronLeft size={16} /></button>
           <button className="play" onClick={toggle} title="Reproduzir/pausar (espaço)" disabled={!data && !hasAudio}>{playing ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: 2 }} />}</button>
           <button className="btn ghost icon" title="Próximo compasso ( ] )" onClick={() => seekMeasure((where?.mi ?? 0) + 1)} disabled={!data}><ChevronRight size={16} /></button>
-          <span className="time">{fmtTime(time)} / {fmtTime(duration)}</span>
+          <span className="time"><b>{fmtTime(time)}</b> / {fmtTime(duration)}</span>
           {where && <span className="tag">c. {where.mi + 1}</span>}
         </div>
         <div className="grp">
           <span className="lbl">Velocidade</span>
-          <input type="range" min={0.25} max={1.5} step={0.05} value={rate} onChange={e => setRate(+e.target.value)} style={{ width: 90 }} />
-          <span className="time" style={{ minWidth: 38 }}>{Math.round(rate * 100)}%</span>
+          <input type="range" className="wide" min={0.25} max={1.5} step={0.05} value={rate} onChange={e => setRate(+e.target.value)} aria-label="Velocidade" />
+          <span className="time" style={{ minWidth: 36 }}>{Math.round(rate * 100)}%</span>
         </div>
         <div className="grp">
           <button className={`btn sm ${loopOn ? 'on' : ''}`} disabled={!loop} onClick={() => setLoopOn(!loopOn)} title="Shift+clique no número do compasso define o loop"><Repeat size={13} />
@@ -446,23 +431,23 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
         </div>
         {hasAudio && <div className="grp">
           <span className="lbl">Áudio</span>
-          <select className="input" style={{ height: 26 }} value={src} onChange={e => setSrc(e.target.value)}>
+          <select className="input" value={src} onChange={e => setSrc(e.target.value)}>
             <option value="mix">Original</option>
             {project.stems && Object.entries(project.stems.stems).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
             <option value="none">Desligado</option>
           </select>
-          <input type="range" min={0} max={1} step={0.05} value={audioVol} onChange={e => setAudioVol(+e.target.value)} style={{ width: 64 }} title="Volume do áudio" />
+          <input type="range" min={0} max={1} step={0.05} value={audioVol} onChange={e => setAudioVol(+e.target.value)} title="Volume do áudio" aria-label="Volume do áudio" />
         </div>}
         <div className="grp">
           <span className="lbl">Tab (MIDI)</span>
-          <input type="range" min={0} max={1} step={0.05} value={tabVol} onChange={e => setTabVol(+e.target.value)} style={{ width: 64 }} title="Volume da tablatura sintetizada" />
-          {data && <select className="input" style={{ height: 26 }} value={soundFor(data.sound, data.instrument).id} title="Timbre da reprodução"
+          <input type="range" min={0} max={1} step={0.05} value={tabVol} onChange={e => setTabVol(+e.target.value)} title="Volume da tablatura sintetizada" aria-label="Volume da tablatura" />
+          {data && <select className="input" value={soundFor(data.sound, data.instrument).id} title="Timbre da reprodução"
             onChange={e => { const d = cloneTab(data); d.sound = e.target.value; commit(d, 'Timbre alterado') }}>
             {SOUNDS.filter(x => (x.family === 'bass') === (data.instrument === 'bass')).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
           </select>}
           <span className="lbl" title={engine.state === 'basic' ? 'SoundFont indisponível: usando o sintetizador simples' : 'Sintetizador SoundFont (GeneralUser GS)'}>
             {engine.state === 'loading' ? `Carregando sons ${engine.progress}%` : engine.state === 'basic' ? 'Som básico' : ''}</span>
-          <label className="row lbl" style={{ gap: 4 }}><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Seguir</label>
+          <label className="row lbl" style={{ gap: 5 }}><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Seguir</label>
         </div>
       </div>
 
@@ -473,20 +458,20 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
           onDeleteTab={async id => { await api.deleteTab(id); const p = await loadProject(); onChange(); if (id === tab?.id) openTab(p?.tabs[0]?.id ?? null) }}
           onTool={tool} chords={chords} />
 
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+        <div className="studio-main">
           {(hasAudio || data) && <Timeline waveform={project.analysis?.waveform ?? null} duration={duration} time={time} getTime={getTime} playing={playing} measureStarts={measureStarts} loop={loopOn ? loopSecs : null} onSeek={seek}
             onSelect={data ? (a, b) => { const x = locate(data, a).mi; setLoop([x, Math.max(x, locate(data, b - 0.01).mi)]); setLoopOn(true) } : undefined} />}
           <TrackList tracks={tracks} current={tab?.id ?? null} audible={audible ?? new Set()} onToggle={toggleTrack} onSolo={soloTrack}
             onSelect={id => { if (id !== tab?.id) void flush().then(() => openTab(id)) }} />
-          <div className="tabarea" ref={sheet} tabIndex={-1} style={{ outline: 'none', flex: 1 }}>
+          <div className="tabarea" ref={sheet} tabIndex={-1}>
             {data && tab ? <>
               <div className="edit-bar">
-                <input className="input" style={{ width: 240, fontWeight: 600 }} defaultValue={tab.name} key={tab.id}
+                <input className="input sm name" defaultValue={tab.name} key={tab.id} aria-label="Nome da tab"
                   onBlur={async e => { if (e.target.value.trim() && e.target.value !== tab.name) { await api.patchTab(tab.id, { name: e.target.value.trim() }); loadProject() } }} />
                 <span className="tag teal">{INSTRUMENT_LABEL[data.instrument]}</span>
                 <span className="tag" title="Afinação">{data.tuning.map(midiName).join(' ')}{data.capo ? ` · capo ${data.capo}` : ''}</span>
                 {synced ? <span className="tag" title="Sincronizada com as batidas detectadas no áudio">{project.analysis?.bpm ?? data.tempo} BPM · sincronizada</span>
-                  : <label className="row lbl" style={{ gap: 4 }}>BPM<input className="input" type="number" min={30} max={300} style={{ width: 64, height: 26 }} value={data.tempo}
+                  : <label className="row lbl" style={{ gap: 4 }}>BPM<input className="input sm bpm" type="number" min={30} max={300} value={data.tempo}
                     onChange={e => { const d = cloneTab(data); d.tempo = Math.max(30, Math.min(300, +e.target.value || 100)); commit(d, 'BPM alterado') }} /></label>}
                 <div className="sep" />
                 <div className="seg" title="Duração da nota (+/−)">
@@ -494,7 +479,7 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
                 </div>
                 <div className="sep" />
                 {FX_BUTTONS.map(([k, label, title]) => (
-                  <button key={k} className={`btn sm ${sel?.fx[k] ? 'on' : ''}`} disabled={!sel} title={title}
+                  <button key={k} className={`btn sm fx ${sel?.fx[k] ? 'on' : ''}`} disabled={!sel} title={title}
                     onClick={() => caret && toggleFx(caret, k, k === 'b' ? (sel?.fx.b ? sel.fx.b : 2) : k === 'sl' ? 'up' : undefined)}>{label}</button>
                 ))}
                 <div className="sep" />
@@ -506,14 +491,13 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
                   title={loop ? `Transcrever de novo os compassos ${loop[0] + 1}–${loop[1] + 1} desta faixa` : 'Selecione um trecho: arraste na linha do tempo ou Shift+clique nos números dos compassos'}>
                   <RefreshCw size={13} />Transcrever trecho de novo</button>}
                 <button className="btn sm" onClick={() => void undo()} disabled={!pending.current && !tab.versions} title="Desfazer (Ctrl+Z)"><Undo2 size={13} />Desfazer</button>
-                <button className="btn ghost icon sm" title="Favoritar tab" onClick={async () => { const t = await api.patchTab(tab.id, { favorite: !tab.favorite }); setTab({ ...tab, favorite: t.favorite }) }}>
-                  <Star size={14} fill={tab.favorite ? 'var(--accent)' : 'none'} color={tab.favorite ? 'var(--accent)' : 'currentColor'} /></button>
+                <FavButton on={tab.favorite} title="Favoritar tab" onToggle={async () => { const t = await api.patchTab(tab.id, { favorite: !tab.favorite }); setTab({ ...tab, favorite: t.favorite }) }} />
               </div>
               <div className="sheet">
                 <TabView data={data} caret={caret} loop={loop} getTime={getTime} playing={playing} follow={follow}
                   onCaret={onCaret} onMeasure={onMeasure} />
               </div>
-            </> : <div className="page" style={{ maxWidth: 560 }}>
+            </> : <div className="empty-state">
               <h1>{hasAudio ? 'Pronto para transcrever' : 'Sem tablatura'}</h1>
               <p className="sub">{hasAudio
                 ? project.analysis ? 'Use "Gerar tablatura" no painel à esquerda, ou peça ao assistente: "Crie a tablatura dessa música".' : 'Aguarde a análise do áudio terminar.'
@@ -531,13 +515,13 @@ export default function Studio({ nav, projectId, tabId, onChange }: { nav: Nav; 
       </div>
 
       <div className="statusbar">
-        <span>{{ saved: 'Salvo', pending: 'Alterações pendentes…', saving: 'Salvando…', error: 'Erro ao salvar' }[save]}</span>
+        <span className={`save-dot ${save}`}>{{ saved: 'Salvo', pending: 'Alterações pendentes', saving: 'Salvando…', error: 'Erro ao salvar' }[save]}</span>
         {caret && data && <span>Compasso {caret.mi + 1} · posição {caret.tick + 1}/{ticksPerMeasure(data)} · corda {data.tuning.length - caret.s}{sel ? ` · ${midiName(noteMidi(data, sel.s, sel.f))}` : ''}</span>}
-        {transcribing && <><span>{transcribing.msg}</span><div className="progress"><div style={{ width: `${transcribing.p * 100}%` }} /></div></>}
-        {notice && <span style={{ color: 'var(--text-2)' }}>{notice.text}{notice.action && <button className="btn ghost sm" onClick={notice.action.run}>{notice.action.label}</button>}
-          <button className="btn ghost sm" onClick={() => setNotice(null)}>✕</button></span>}
+        {transcribing && <><span>{transcribing.msg}</span><Progress value={transcribing.p} /></>}
+        {notice && <span className="msg-note"><span>{notice.text}</span>{notice.action && <button className="btn ghost sm" onClick={notice.action.run}>{notice.action.label}</button>}
+          <button className="btn ghost sm icon" onClick={() => setNotice(null)} aria-label="Fechar aviso"><X size={12} /></button></span>}
         <span className="spacer" />
-        <span>Clique numa corda para editar · <kbd>0-9</kbd> casa · <kbd>H</kbd><kbd>P</kbd><kbd>B</kbd><kbd>S</kbd><kbd>V</kbd><kbd>A</kbd><kbd>G</kbd> técnicas · <kbd>Shift</kbd>+clique no nº do compasso = loop</span>
+        <span className="hint-keys"><kbd>Espaço</kbd> tocar · <kbd>0–9</kbd> casa · <kbd>H</kbd><kbd>P</kbd><kbd>B</kbd><kbd>S</kbd> técnicas · <kbd>Shift</kbd>+clique no compasso: loop</span>
       </div>
     </div>
   )

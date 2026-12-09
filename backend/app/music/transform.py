@@ -8,7 +8,6 @@ from .theory import MAX_FRET, NOTE_NAMES, TUNINGS, midi_name, name_pitch_set
 
 
 def tpm(tab) -> int:
-    """Ticks por compasso."""
     return tab["timeSig"][0] * tab["subdivision"]
 
 
@@ -23,7 +22,6 @@ def human_string(tab, s: int) -> int:
 
 
 def index_string(tab, human: int) -> int:
-    """Inverso de human_string."""
     return len(tab["tuning"]) - human
 
 
@@ -160,10 +158,6 @@ def chords_in_tab(tab, start=None, end=None) -> list[dict]:
     return out
 
 
-# Símbolo de cada efeito no texto ASCII.
-FX_ASCII = {"h": "h", "p": "p", "v": "~", "pm": "", "x": "x", "harm": "<>"}
-
-
 def ascii(tab, start=None, end=None) -> str:
     """Tab em texto puro (uma coluna por semicolcheia), cordas com a numeração do músico."""
     T = tpm(tab)
@@ -191,7 +185,6 @@ def ascii(tab, start=None, end=None) -> str:
 
 
 def _chord_cells(m, T):
-    """Linha de acordes acima da pauta."""
     cells = ["   "] * T
     for c in m.get("chords", []):
         i = min(T - 1, c["beat"] * (T // 4))

@@ -26,7 +26,6 @@ def load_settings() -> dict:
 
 
 def save_settings(patch: dict) -> dict:
-    """Mescla e grava apenas as chaves conhecidas."""
     s = load_settings()
     s.update({k: v for k, v in patch.items() if k in DEFAULT_SETTINGS})
     SETTINGS_PATH.write_text(json.dumps(s, indent=2), "utf-8")

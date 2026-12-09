@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Download, ExternalLink, Layers, MonitorPlay, Music, RefreshCw, Trash2, Wand2 } from 'lucide-react'
+import { Download, ExternalLink, Layers, MonitorPlay, Music, RefreshCw, Wand2 } from 'lucide-react'
 import { downloadMidi } from '../audio/midiFile'
+import { DeleteButton, Progress } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtTime, INSTRUMENT_LABEL, midiName } from '../lib/tab'
 import type { Instrument, Job, Project, Tab } from '../lib/types'
@@ -50,21 +51,21 @@ export default function SidePanel(p: Props) {
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" /></div>
           : <div className="yt-side">
             <img src={yt.thumbnail} alt="" />
-            <div className="grow" style={{ minWidth: 0, fontSize: 12 }}>
+            <div className="grow small">
               <div className="t" title={yt.video_title}>{yt.video_title || yt.url}</div>
               {yt.channel && <div className="muted">{yt.channel}</div>}
             </div>
           </div>}
-        <div className="row" style={{ flexWrap: 'wrap' }}>
+        <div className="row wrap">
           <button className="btn sm" onClick={() => setVideo(video === null ? Math.floor(p.time) : null)}><MonitorPlay size={13} />{video === null ? 'Comparar com o vídeo' : 'Fechar vídeo'}</button>
           <a className="btn sm ghost" href={`${yt.url}&t=${Math.floor(p.time)}s`} target="_blank" rel="noreferrer"><ExternalLink size={13} />Abrir em {fmtTime(p.time)}</a>
         </div>
-        <div className="muted" style={{ fontSize: 11.5 }}>O vídeo toca no player do YouTube; pause o player do app para comparar de ouvido.</div>
+        <div className="note">O vídeo toca no player do YouTube; pause o player do app para comparar de ouvido.</div>
       </section>}
 
       {p.project.audio_file && <section className="panel-s">
         <h3>Análise do áudio</h3>
-        {anJob && <><div className="muted">{anJob.message}</div><div className="progress"><div style={{ width: `${anJob.progress * 100}%` }} /></div></>}
+        {anJob && <><div className="muted">{anJob.message}</div><Progress value={anJob.progress} /></>}
         {!anJob && !a && <><div className="muted">Áudio ainda não analisado.</div><button className="btn sm" onClick={p.onAnalyze}><RefreshCw size={13} />Analisar</button></>}
         {a && <dl className="kv">
           <dt>Duração</dt><dd>{fmtTime(a.duration)}</dd>
@@ -78,10 +79,10 @@ export default function SidePanel(p: Props) {
       {p.project.audio_file && <section className="panel-s">
         <h3>Instrumentos</h3>
         {!stems && !sepJob && <>
-          <div className="muted" style={{ fontSize: 12 }}>Separe guitarra, baixo, bateria, voz e piano com Demucs para identificar os instrumentos e transcrever cada um isolado.</div>
+          <div className="note">Separe guitarra, baixo, bateria, voz e piano com Demucs para identificar os instrumentos e transcrever cada um isolado.</div>
           <button className="btn sm" onClick={p.onSeparate} disabled={!a}><Layers size={13} />Separar instrumentos</button>
         </>}
-        {sepJob && <><div className="muted">{sepJob.message}</div><div className="progress"><div style={{ width: `${sepJob.progress * 100}%` }} /></div></>}
+        {sepJob && <><div className="muted">{sepJob.message}</div><Progress value={sepJob.progress} /></>}
         {stems && Object.entries(stems).map(([k, s]) => (
           <div key={k} className={`stem ${s.present ? '' : 'absent'}`} title={`${s.level_db} dB em relação ao mix · ativo em ${Math.round(s.activity * 100)}% do tempo`}>
             <span>{s.label}</span><span className="muted">{s.present ? 'detectado' : 'ausente'}</span>
@@ -112,24 +113,23 @@ export default function SidePanel(p: Props) {
             <option value="auto">Detectar automaticamente</option>
             {Object.keys(tuneSet).map(k => <option key={k} value={k}>{k}</option>)}
           </select></label>
-        <label className="row" style={{ fontSize: 12, color: p.hasLoop ? 'var(--text-2)' : 'var(--text-3)' }}>
+        <label className={`check ${p.hasLoop ? '' : 'off'}`}>
           <input type="checkbox" disabled={!p.hasLoop} checked={o.onlyLoop && p.hasLoop} onChange={e => setO({ ...o, onlyLoop: e.target.checked })} />
           Somente o trecho em loop</label>
-        {p.transcribing ? <><div className="muted">{p.transcribing.msg}</div><div className="progress"><div style={{ width: `${p.transcribing.p * 100}%` }} /></div></>
+        {p.transcribing ? <><div className="muted">{p.transcribing.msg}</div><Progress value={p.transcribing.p} /></>
           : <button className="btn primary" onClick={() => p.onTranscribe(o)}><Wand2 size={14} />Transcrever</button>}
       </section>}
 
       <section className="panel-s">
         <h3>Tablaturas do projeto</h3>
-        {p.project.tabs.length === 0 && <div className="muted" style={{ fontSize: 12 }}>Nenhuma tab ainda.</div>}
-        <div className="list card">
+        {p.project.tabs.length === 0 && <div className="note">Nenhuma tab ainda.</div>}
+        <div className="list boxed">
           {p.project.tabs.map(t => (
-            <div key={t.id} className="li" style={t.id === p.tab?.id ? { background: 'var(--bg-3)' } : undefined} onClick={() => p.onOpenTab(t.id)}>
+            <div key={t.id} className={`li ${t.id === p.tab?.id ? 'on' : ''}`} onClick={() => p.onOpenTab(t.id)}>
               <Music size={13} color={t.id === p.tab?.id ? 'var(--accent)' : 'var(--text-3)'} />
               <div className="grow t" title={t.name}>{t.name}</div>
               <span className="meta">{INSTRUMENT_LABEL[t.instrument]}</span>
-              <button className="btn ghost icon sm danger" title="Excluir tab"
-                onClick={e => { e.stopPropagation(); if (confirm(`Excluir a tab "${t.name}"? Não pode ser desfeito.`)) p.onDeleteTab(t.id) }}><Trash2 size={12} /></button>
+              <DeleteButton size={12} title="Excluir tab" confirmText={`Excluir a tab "${t.name}"? Não pode ser desfeito.`} onConfirm={() => p.onDeleteTab(t.id)} />
             </div>
           ))}
         </div>
@@ -137,37 +137,37 @@ export default function SidePanel(p: Props) {
 
       {p.tab && <section className="panel-s">
         <h3>Ferramentas da tab</h3>
-        <div className="row">
-          <span className="muted grow" style={{ fontSize: 12 }}>Transpor</span>
-          <input className="input" type="number" style={{ width: 64 }} value={semi} min={-12} max={12} onChange={e => setSemi(+e.target.value)} />
+        <div className="tool">
+          <span>Transpor</span>
+          <input className="input" type="number" aria-label="Semitons" value={semi} min={-12} max={12} onChange={e => setSemi(+e.target.value)} />
           <button className="btn sm" disabled={!semi} onClick={() => p.onTool('transpose', { semitones: semi })}>Aplicar</button>
         </div>
-        <div className="row">
-          <span className="muted grow" style={{ fontSize: 12 }}>Afinação</span>
-          <select className="input" style={{ width: 150 }} value=""
+        <div className="tool">
+          <span>Afinação</span>
+          <select className="input" aria-label="Reafinar" value=""
             onChange={e => { const t = curTunings[e.target.value]; if (t) p.onTool('retune', { tuning: t }) }}>
             <option value="">{p.tab.data.tuning.map(midiName).join(' ')}</option>
             {Object.entries(curTunings).map(([k]) => <option key={k} value={k}>{k}</option>)}
           </select>
         </div>
-        <div className="row">
-          <span className="muted grow" style={{ fontSize: 12 }}>Capotraste (atual: {p.tab.data.capo || 0})</span>
-          <input className="input" type="number" style={{ width: 64 }} value={capo} min={0} max={12} onChange={e => setCapo(+e.target.value)} />
+        <div className="tool">
+          <span>Capotraste (atual: {p.tab.data.capo || 0})</span>
+          <input className="input" type="number" aria-label="Casa do capotraste" value={capo} min={0} max={12} onChange={e => setCapo(+e.target.value)} />
           <button className="btn sm" onClick={() => p.onTool('capo', { fret: capo })}>Aplicar</button>
         </div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
+        <div className="row wrap">
           <button className="btn sm" onClick={() => p.onTool('simplify')}>Versão iniciante</button>
           {p.tab.data.instrument !== 'bass' && <button className="btn sm" onClick={() => p.onTool('bass')}>Versão para baixo</button>}
           <button className="btn sm" onClick={() => p.onTool('chords')}>Acordes da tab</button>
         </div>
-        {p.chords && <div className="notice" style={{ fontFamily: 'var(--mono)', fontSize: 11.5, maxHeight: 140, overflow: 'auto' }}>
+        {p.chords && <div className="notice mono">
           {p.chords.length === 0 ? 'Nenhum acorde identificado.' : p.chords.map(c => `c.${c.measure}:${c.beat} ${c.name}`).join('   ')}
         </div>}
         <div className="row">
           <button className="btn sm" onClick={() => p.tab && downloadMidi(p.tab.data, p.tab.name)}><Download size={13} />MIDI</button>
           <a className="btn sm" href={api.exportUrl(p.tab.id, 'txt')}><Download size={13} />Texto</a>
         </div>
-        {p.tab.data.source?.tuning_reason && <div className="muted" style={{ fontSize: 11.5 }}>
+        {p.tab.data.source?.tuning_reason && <div className="note">
           Gerada por {p.tab.data.source.model} a partir de {p.tab.data.source.notes_detected} notas. Afinação {p.tab.data.source.tuning_reason}. Técnicas (bend, vibrato, H/P, slide) são detectadas automaticamente e podem precisar de revisão.
         </div>}
       </section>}

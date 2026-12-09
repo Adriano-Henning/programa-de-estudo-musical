@@ -101,7 +101,6 @@ def notes_to_tab(notes: list[dict], measures: list[list[float]], instrument: str
             g = sorted(g, key=lambda x: -x["amp"])[: len(tuning)]
         groups.append((t, sorted(g, key=lambda x: x["midi"])))
 
-    # 2. Digitação.
     fingerings = fretting.assign([[n["midi"] for n in g] for _, g in groups], tuning, capo, max_fret)
 
     # 3. Monta os eventos com técnicas.

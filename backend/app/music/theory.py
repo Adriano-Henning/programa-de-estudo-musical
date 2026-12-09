@@ -32,7 +32,6 @@ MAX_FRET = {"guitar": 22, "acoustic": 19, "bass": 20}
 
 
 def midi_name(m: int) -> str:
-    """MIDI -> nome com oitava (40 -> E2)."""
     return f"{NOTE_NAMES[m % 12]}{m // 12 - 1}"
 
 

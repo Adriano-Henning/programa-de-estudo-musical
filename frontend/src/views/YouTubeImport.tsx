@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Circle, CircleAlert, CircleCheck, CircleX, ExternalLink, FileAudio, LoaderCircle, MonitorPlay, Plus, SlidersHorizontal, TriangleAlert, Wand2 } from 'lucide-react'
+import { Circle, CircleAlert, CircleCheck, ChevronDown, CircleX, ExternalLink, FileAudio, LoaderCircle, MonitorPlay, Plus, SlidersHorizontal, TriangleAlert, Wand2 } from 'lucide-react'
 import type { Nav } from '../App'
 import { DropZone } from '../components/Dialogs'
+import { Progress } from '../components/ui'
 import RangeSelector, { peaksOf, type Range } from '../components/RangeSelector'
 import { api, ApiError, waitJob, type YouTubeInfo } from '../lib/api'
-import { fmtTime } from '../lib/tab'
+import { fmtSize, fmtTime } from '../lib/tab'
 import { transcribeToTab } from '../lib/transcribeFlow'
 import type { DetectedPart, Detection, Fx, Project, Tab } from '../lib/types'
 
@@ -143,11 +144,11 @@ export default function YouTubeImport({ nav, onChange }: { nav: Nav; onChange: (
       const up = await api.uploadWithProgress(file, {
         name: title.trim(), artist: artist.trim(),
         source: local.id ? { video_id: local.id, url: info?.url ?? link, video_title: info?.video_title, channel: info?.channel, channel_url: info?.channel_url, duration: info?.duration ?? null, settings } : undefined,
-      }, p => set(1, { msg: `Enviando (${(file.size / 1048576 * p).toFixed(1)} de ${(file.size / 1048576).toFixed(1)} MB)`, progress: p }))
+      }, p => set(1, { msg: `Enviando (${(file.size / 1048576 * p).toFixed(1)} de ${fmtSize(file.size)})`, progress: p }))
       const pid = up.project.id
       setProject(up.project) // já existe na biblioteca, mesmo se algo falhar depois
       onChange()
-      set(1, { state: 'done', msg: `${file.name} · ${(file.size / 1048576).toFixed(1)} MB`, progress: null })
+      set(1, { state: 'done', msg: `${file.name} · ${fmtSize(file.size)}`, progress: null })
 
       // 3. Análise de sinal: BPM, batidas, compassos, tom, acordes e duração.
       step = 2
@@ -258,7 +259,7 @@ export default function YouTubeImport({ nav, onChange }: { nav: Nav; onChange: (
   const current = Math.max(0, steps.findIndex(s => s.state === 'active'))
 
   if (phase !== 'form') return (
-    <div className="page" style={{ maxWidth: 760 }}>
+    <div className="page narrow">
       <h1>{phase === 'done' ? 'Transcrição concluída' : errorAt >= 0 ? 'A transcrição parou' : 'Transcrevendo…'}</h1>
       <p className="sub">{title}{artist ? ` — ${artist}` : ''} · {range ? `trecho ${fmtTime(range[0])}–${fmtTime(range[1])}` : 'música inteira'}
         {phase === 'run' && errorAt < 0 && <> · etapa {current + 1} de {STEPS.length}</>}</p>
@@ -273,9 +274,7 @@ export default function YouTubeImport({ nav, onChange }: { nav: Nav; onChange: (
                 <div className="grow">
                   <div className="step-t">{i + 1}. {label}</div>
                   {s.msg && <div className="step-m">{s.msg}</div>}
-                  {s.state === 'active' && (s.progress !== null
-                    ? <div className="progress"><div style={{ width: `${s.progress * 100}%` }} /></div>
-                    : <div className="progress indeterminate"><div /></div>)}
+                  {s.state === 'active' && <Progress value={s.progress} />}
                 </div>
                 {s.state === 'active' && s.progress !== null && <span className="step-p">{Math.round(s.progress * 100)}%</span>}
               </div>
@@ -283,23 +282,23 @@ export default function YouTubeImport({ nav, onChange }: { nav: Nav; onChange: (
           })}
         </div>
       </div>
-      {result && <div className="card" style={{ marginTop: 14 }}>
-        <div className="card-b">
+      {result && <div className="card mt-lg">
+        <div className="card-b stack">
           <ul className="summary">{result.lines.map(l => <li key={l}>{l}</li>)}</ul>
           {result.warnings.map(w => <div key={w} className="warn-box"><TriangleAlert size={14} />{w}</div>)}
-          {result.optional.length > 0 && <div style={{ marginTop: 10 }}>
-            <div className="lbl" style={{ marginBottom: 6 }}>Também detectado (não transcrito automaticamente)</div>
-            {result.optional.map(x => <div key={x.stem} className="row" style={{ gap: 8, marginBottom: 6 }}>
-              <span className="grow" style={{ fontSize: 13 }}><b>{x.label}</b> <span className="muted">— {x.note}</span></span>
+          {result.optional.length > 0 && <div className="stack sm">
+            <h3>Também detectado (não transcrito automaticamente)</h3>
+            {result.optional.map(x => <div key={x.stem} className="row">
+              <span className="grow"><b>{x.label}</b> <span className="muted">— {x.note}</span></span>
               {extra?.stem === x.stem
-                ? <span className="muted" style={{ fontSize: 12 }}><LoaderCircle size={12} className="spin" /> {Math.round(extra.p * 100)}%</span>
+                ? <span className="label"><LoaderCircle size={12} className="spin" /> {Math.round(extra.p * 100)}%</span>
                 : <button className="btn sm" disabled={!!extra} onClick={() => void transcribeOptional(x)}><Plus size={13} />Transcrever como faixa</button>}
             </div>)}
           </div>}
-          <div className="notice" style={{ marginTop: 10 }}>A transcrição automática é um ponto de partida: confira de ouvido, corrija no editor, transcreva de novo um trecho ou peça ajustes ao chat.</div>
+          <div className="notice">A transcrição automática é um ponto de partida: confira de ouvido, corrija no editor, transcreva de novo um trecho ou peça ajustes ao chat.</div>
         </div>
       </div>}
-      <div className="row" style={{ marginTop: 14 }}>
+      <div className="row mt-lg">
         {phase === 'run' && errorAt < 0 && <button className="btn ghost" onClick={() => { cancelled.current = true }}>Cancelar após esta etapa</button>}
         {errorAt >= 0 && <button className="btn" onClick={() => setPhase('form')}>Voltar e ajustar</button>}
         {errorAt >= 0 && project && <button className="btn" onClick={() => nav({ view: 'studio', projectId: project.id })}>Abrir o projeto mesmo assim</button>}
@@ -310,18 +309,21 @@ export default function YouTubeImport({ nav, onChange }: { nav: Nav; onChange: (
   )
 
   return (
-    <div className="page" style={{ maxWidth: 980 }}>
-      <h1>Importar do YouTube</h1>
-      <p className="sub">Cole o link, envie o áudio e, se quiser, escolha um trecho: a IA identifica os instrumentos e cria uma faixa de tablatura para cada um.</p>
+    <div className="page medium">
+      <div className="page-head"><div>
+        <h1>Importar do YouTube</h1>
+        <p className="sub">Cole o link, envie o áudio e, se quiser, escolha um trecho: a IA identifica os instrumentos e cria uma faixa de tablatura para cada um.</p>
+      </div></div>
+      <div className="stack lg">
 
       <section className="card">
-        <div className="card-h"><MonitorPlay size={15} color="var(--accent)" /><h2 className="grow">1. Link do vídeo <span className="muted" style={{ fontWeight: 400 }}>(opcional)</span></h2></div>
-        <div className="card-b">
-          <input className="input" style={{ width: '100%' }} autoFocus value={link} onChange={e => setLink(e.target.value)}
+        <div className="card-h"><span className="step-n">1</span><h2 className="grow">Link do vídeo <span className="muted">(opcional)</span></h2></div>
+        <div className="card-b stack">
+          <input className="input full" autoFocus value={link} onChange={e => setLink(e.target.value)}
             placeholder="https://www.youtube.com/watch?v=…  ou  https://youtu.be/…" aria-label="Link do YouTube" />
-          {local.error && <div className="error" style={{ marginTop: 8 }}>{local.error}</div>}
-          {loadingInfo && <div className="muted" style={{ marginTop: 8 }}><LoaderCircle size={13} className="spin" /> Consultando o YouTube…</div>}
-          {infoErr && <div className={infoErr.restricted ? 'warn-box' : 'error'} style={{ marginTop: 8 }}>{infoErr.restricted && <TriangleAlert size={14} />}{infoErr.text}</div>}
+          {local.error && <div className="error">{local.error}</div>}
+          {loadingInfo && <div className="muted"><LoaderCircle size={13} className="spin" /> Consultando o YouTube…</div>}
+          {infoErr && <div className={infoErr.restricted ? 'warn-box' : 'error'}>{infoErr.restricted && <TriangleAlert size={14} />}{infoErr.text}</div>}
           {(info || infoErr?.restricted) && local.id && <div className="yt-card">
             <div className="yt-media">
               {watch
@@ -330,69 +332,70 @@ export default function YouTubeImport({ nav, onChange }: { nav: Nav; onChange: (
                   <img src={`https://i.ytimg.com/vi/${local.id}/hqdefault.jpg`} alt="" /><MonitorPlay size={30} /></button>}
             </div>
             <div className="yt-meta">
-              {info && <div className="muted" style={{ fontSize: 12 }}>{info.video_title} · <a href={info.channel_url} target="_blank" rel="noreferrer">{info.channel}</a></div>}
-              <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              {info && <div className="muted small">{info.video_title} · <a href={info.channel_url} target="_blank" rel="noreferrer">{info.channel}</a></div>}
+              <div className="row wrap" style={{ gap: 6 }}>
                 {info?.identified.length ? <span className="tag teal">Identificada no MusicBrainz</span> : info && <span className="tag">Título e artista estimados pelo nome do vídeo</span>}
                 {info?.duration ? <span className="tag">Duração da gravação: {fmtTime(info.duration)}</span> : null}
-                <a className="tag" href={info?.url ?? `https://www.youtube.com/watch?v=${local.id}`} target="_blank" rel="noreferrer"><ExternalLink size={11} />&nbsp;Abrir no YouTube</a>
+                <a className="tag" href={info?.url ?? `https://www.youtube.com/watch?v=${local.id}`} target="_blank" rel="noreferrer"><ExternalLink size={11} />Abrir no YouTube</a>
               </div>
             </div>
           </div>}
         </div>
       </section>
 
-      <section className="card" style={{ marginTop: 14 }}>
-        <div className="card-h"><FileAudio size={15} color="var(--accent-2)" /><h2 className="grow">2. Áudio da música</h2></div>
-        <div className="card-b">
-          <div className="notice" style={{ display: 'flex', gap: 8 }}><CircleAlert size={15} style={{ flex: 'none', marginTop: 1 }} />
+      <section className="card">
+        <div className="card-h"><span className="step-n">2</span><h2 className="grow">Áudio da música</h2></div>
+        <div className="card-b stack">
+          <div className="notice"><CircleAlert size={14} />
             <span>{info?.audio.notice ?? 'O YouTube não autoriza baixar o áudio dos vídeos fora do próprio player. Envie um arquivo desta música que você tenha direito de usar; o vídeo fica vinculado ao projeto para comparação.'}</span></div>
           {file
-            ? <div className="row" style={{ marginTop: 10 }}><FileAudio size={16} color="var(--accent)" /><span className="grow t">{file.name} · {(file.size / 1048576).toFixed(1)} MB{wave ? ` · ${fmtTime(wave.duration)}` : ''}</span>
+            ? <div className="file-row"><FileAudio size={16} /><span className="grow t">{file.name} · {fmtSize(file.size)}{wave ? ` · ${fmtTime(wave.duration)}` : ''}</span>
               <button className="btn sm ghost" onClick={() => setFile(null)}>Trocar</button></div>
-            : <div style={{ marginTop: 10 }}><DropZone onFile={setFile} compact /></div>}
-          {file && <div className="row" style={{ marginTop: 10 }}>
+            : <DropZone onFile={setFile} compact />}
+          {file && <div className="row top">
             <label className="field grow">Música<input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Nome da música" /></label>
             <label className="field grow">Artista<input className="input" value={artist} onChange={e => setArtist(e.target.value)} placeholder="Opcional" /></label>
           </div>}
-          {file && !wave && !waveErr && <div className="muted" style={{ marginTop: 10 }}><LoaderCircle size={13} className="spin" /> Lendo o áudio…</div>}
-          {waveErr && <div className="warn-box" style={{ marginTop: 10 }}><TriangleAlert size={14} />{waveErr}</div>}
+          {file && !wave && !waveErr && <div className="muted"><LoaderCircle size={13} className="spin" /> Lendo o áudio…</div>}
+          {waveErr && <div className="warn-box"><TriangleAlert size={14} />{waveErr}</div>}
         </div>
       </section>
 
-      {wave && <section className="card" style={{ marginTop: 14 }}>
-        <div className="card-h"><Wand2 size={15} color="var(--accent)" /><h2 className="grow">3. O que analisar</h2></div>
-        <div className="card-b">
+      {wave && <section className="card">
+        <div className="card-h"><span className="step-n">3</span><h2 className="grow">O que analisar</h2></div>
+        <div className="card-b stack">
           <RangeSelector peaks={wave.peaks} duration={wave.duration} audioUrl={wave.url} value={range} onChange={setRange} />
-          {info?.duration && Math.abs(info.duration - wave.duration) > 15 && <div className="warn-box" style={{ marginTop: 8 }}><TriangleAlert size={14} />
+          {info?.duration && Math.abs(info.duration - wave.duration) > 15 && <div className="warn-box"><TriangleAlert size={14} />
             O arquivo tem {fmtTime(wave.duration)}, mas a gravação identificada tem {fmtTime(info.duration)}: confira se é a mesma versão.</div>}
         </div>
       </section>}
 
-      <div className="card" style={{ marginTop: 14 }}>
-        <button className="card-h" style={{ width: '100%', background: 'none', border: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-          <SlidersHorizontal size={15} color="var(--text-2)" /><h2 className="grow">Ajustes <span className="muted" style={{ fontWeight: 400 }}>— a IA decide sozinha; mude só se precisar</span></h2>
-          <span className="muted">{advanced ? '▲' : '▼'}</span></button>
-        {advanced && <div className="card-b">
+      <div className="card">
+        <button className="card-h" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+          <SlidersHorizontal size={15} /><h2 className="grow">Ajustes <span className="muted">— a IA decide sozinha; mude só se precisar</span></h2>
+          <ChevronDown size={15} className={`chev ${advanced ? 'open' : ''}`} /></button>
+        {advanced && <div className="card-b stack collapse-b">
           <div className="row">
             <label className="field grow">Afinação das guitarras
               <select className="input" value={tuning} onChange={e => setTuning(e.target.value)}>
                 <option value="auto">Detectar automaticamente</option>
                 {guitarTunings.map(k => <option key={k} value={k}>{k}</option>)}</select></label>
           </div>
-          <label className="row" style={{ fontSize: 12.5, color: sepAvailable ? 'var(--text-2)' : 'var(--text-3)', alignItems: 'flex-start' }}>
-            <input type="checkbox" aria-label="Separar instrumentos antes" disabled={!sepAvailable} checked={separate && sepAvailable} onChange={e => setSeparate(e.target.checked)} style={{ marginTop: 2 }} />
+          <label className={`check ${sepAvailable ? '' : 'off'}`}>
+            <input type="checkbox" aria-label="Separar instrumentos antes" disabled={!sepAvailable} checked={separate && sepAvailable} onChange={e => setSeparate(e.target.checked)} />
             <span>Separar instrumentos (Demucs) para identificar e transcrever cada um. Sem isso, a IA só tenta guitarra e baixo a partir da música completa.
               {!sepAvailable && health && <><br />Indisponível: {health.separation_error || 'Demucs não instalado'}.</>}</span>
           </label>
         </div>}
       </div>
 
-      <div className="row" style={{ marginTop: 16 }}>
-        <span className="muted grow" style={{ fontSize: 12 }}>
+      <div className="row submit-bar">
+        <span className="label grow">
           {!linkOk ? 'O link não é um vídeo válido do YouTube (ou apague-o para usar só o arquivo).' : !file ? 'Envie o arquivo de áudio da música.' : !title.trim() ? 'Informe o nome da música.'
             : range ? `Pronto: a IA vai analisar de ${fmtTime(range[0])} a ${fmtTime(range[1])}.` : 'Pronto: a IA vai analisar a música inteira.'}
           {sepAvailable && separate && ready && ' A separação de instrumentos roda no processador e pode levar alguns minutos; um trecho curto é bem mais rápido.'}</span>
         <button className="btn primary" disabled={!ready} onClick={run}><Wand2 size={15} />Transcrever automaticamente</button>
+      </div>
       </div>
     </div>
   )

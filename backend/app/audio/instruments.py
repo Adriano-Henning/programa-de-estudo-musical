@@ -15,7 +15,6 @@ N_FFT = 2048
 HOP = 512
 
 # Instrumentos que viram tablatura automaticamente e os que só são sugeridos.
-TAB_STEMS = ("guitar", "bass")
 OPTIONAL_STEMS = {"piano": "Piano/teclado", "other": "Outros instrumentos"}
 
 

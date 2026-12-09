@@ -13,7 +13,7 @@ interface Props {
 }
 
 /** Rótulo curto da faixa: a parte identificada pela IA ou o nome da tab. */
-export const trackLabel = (t: Tab) => t.data.source?.part ?? t.name
+const trackLabel = (t: Tab) => t.data.source?.part ?? t.name
 
 /** Faixas do projeto: escolher qual editar, ligar/desligar o som de cada uma ou deixar só uma (solo). */
 export default function TrackList({ tracks, current, audible, onSelect, onToggle, onSolo }: Props) {

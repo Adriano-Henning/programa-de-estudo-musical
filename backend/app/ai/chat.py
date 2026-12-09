@@ -7,7 +7,6 @@ import anthropic
 from .. import db, search, services
 from ..config import GATEWAY_URL, credentials, gateway_model, load_settings
 from ..music import theory, transform
-from ..music.tabgen import SUB
 
 # Instruções de sistema: tom da conversa e regras de uso das ferramentas.
 SYSTEM = """Você é o assistente do Programa de Estudo Musical, um app para criar, editar e tocar tablaturas de guitarra, violão e baixo.
@@ -39,7 +38,6 @@ Regras para as ferramentas:
 
 
 def _t(name, desc, props, required=()):
-    """Monta a definição de uma ferramenta no formato da API."""
     return {"name": name, "description": desc,
             "input_schema": {"type": "object", "properties": props, "required": list(required)}}
 
@@ -117,7 +115,6 @@ class Session:
         self.tab_id = tab_id
         self.actions: list[dict] = []  # ações que o frontend/servidor executa depois
 
-    # auxiliares
     def tab(self):
         if not self.tab_id:
             raise ToolError("Nenhuma tablatura aberta. Use transcribe_audio para criar uma.")
@@ -147,7 +144,6 @@ class Session:
             raise ToolError(f"Casa {f} inválida.")
         return {"s": s, "f": f, "fx": dict(n.get("effects") or {})}
 
-    # ferramentas
     def get_tab(self, start_measure, end_measure):
         t = self.tab()
         d = t["data"]
@@ -350,7 +346,6 @@ PROVIDER_NAME = {"anthropic": "Anthropic", "gateway": "Vercel AI Gateway"}
 
 
 def _client():
-    """Cliente da API para o provedor ativo."""
     provider, key = credentials()
     if not key:
         raise PermissionError("Configure uma chave (Anthropic ou Vercel AI Gateway) em Configurações para usar o chat.")

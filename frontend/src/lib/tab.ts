@@ -1,12 +1,10 @@
 import type { Instrument, TabData } from './types'
 
-// Utilitários de tempo, nomes de notas e formatação para tabs.
-export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 export const noteName = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12]
 export const midiName = (m: number) => `${noteName(m)}${Math.floor(m / 12) - 1}`
 export const INSTRUMENT_LABEL: Record<Instrument, string> = { guitar: 'Guitarra', acoustic: 'Violão', bass: 'Baixo' }
 
-/** Ticks por compasso e altura MIDI de uma corda/casa. */
 export const ticksPerMeasure = (d: TabData) => d.timeSig[0] * d.subdivision
 export const noteMidi = (d: TabData, s: number, f: number) => d.tuning[s] + (d.capo || 0) + f
 
@@ -28,8 +26,7 @@ export function timeAt(d: TabData, mi: number, tick: number): number {
   return (mi * bpm + tick / sub) * (60 / d.tempo)
 }
 
-/** Duração do compasso em segundos. */
-export function measureLen(d: TabData, mi: number) {
+function measureLen(d: TabData, mi: number) {
   return timeAt(d, mi, ticksPerMeasure(d)) - timeAt(d, mi, 0)
 }
 
@@ -60,12 +57,13 @@ export function totalDuration(d: TabData) {
   return timeAt(d, d.measures.length - 1, ticksPerMeasure(d))
 }
 
-/** Cópia profunda para edição sem mutar o estado. */
 export function cloneTab(d: TabData): TabData { return JSON.parse(JSON.stringify(d)) }
 
 export const fmtTime = (s: number) => {
   s = Math.max(0, s)
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 }
+
+export const fmtSize = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 
 export const fmtDate = (ts: number) => new Date(ts * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
